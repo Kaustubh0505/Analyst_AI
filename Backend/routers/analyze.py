@@ -6,7 +6,7 @@ router = APIRouter(prefix="/analyze", tags=["analyze"])
 
 
 @router.post("")
-async def analyze(session_id: str = "default"):
+async def analyze(session_id: str):
     """Trigger the full LangGraph analysis pipeline and return insights + charts."""
     session = _sessions.get(session_id)
     if not session or "raw_data" not in session:

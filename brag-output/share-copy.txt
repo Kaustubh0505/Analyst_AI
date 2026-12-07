@@ -1,0 +1,1 @@
+Built Analyst AI: drop in a CSV, explore the charts, ask your data a question, and take the result with you. From raw rows to clear insights.

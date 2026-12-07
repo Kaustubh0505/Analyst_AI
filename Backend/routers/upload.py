@@ -1,4 +1,5 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException
+from uuid import uuid4
 from utils.file_handler import save_upload, load_csv
 
 router = APIRouter(prefix="/upload", tags=["upload"])
@@ -18,8 +19,7 @@ async def upload_csv(file: UploadFile = File(...)):
     file_path = save_upload(content, file.filename)
     df = load_csv(file_path)
 
-    # Use a fixed session_id for now (extend to cookies/tokens for multi-user)
-    session_id = "default"
+    session_id = uuid4().hex
     _sessions[session_id] = {"raw_data": df}
 
     return {

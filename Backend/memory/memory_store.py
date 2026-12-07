@@ -6,13 +6,14 @@ _store: Dict[str, List[dict]] = {}
 
 
 def get_memory(session_id: str) -> List[dict]:
-    return _store.get(session_id, [])
+    return list(_store.get(session_id, []))
 
 
 def append_memory(session_id: str, entry: dict) -> None:
     if session_id not in _store:
         _store[session_id] = []
     _store[session_id].append(entry)
+    _store[session_id] = _store[session_id][-50:]
 
 
 def clear_memory(session_id: str) -> None:
@@ -29,4 +30,3 @@ def format_memory_for_prompt(session_id: str, n: int = 5) -> str:
         lines.append(f"User: {entry['question']}")
         lines.append(f"Assistant: {entry['answer']}")
     return "\n".join(lines)
-    

@@ -7,7 +7,7 @@ router = APIRouter(prefix="/export", tags=["export"])
 
 
 @router.get("")
-async def export_csv(session_id: str = "default"):
+async def export_csv(session_id: str):
     """
     Download the current dataset as a CSV file.
     Returns manipulated_data if transformations have been applied,

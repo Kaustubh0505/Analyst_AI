@@ -1,158 +1,99 @@
-import pandas as pd
-import numpy as np
+import json
 import re
+
+import numpy as np
+import pandas as pd
+
 from state.analyst_state import AnalystState
 from utils.llm_client import invoke_llm
 
 
 def generate_data_profile(df: pd.DataFrame) -> str:
-    """Generate a detailed profile of the data for the AI to analyze."""
-    profile = []
-    profile.append(f"### Dataset Summary")
-    profile.append(f"- Shape: {df.shape[0]} rows, {df.shape[1]} columns")
-    profile.append(f"\n### Column Details")
-    
+    lines = [f"Shape: {len(df)} rows, {len(df.columns)} columns"]
     for col in df.columns:
-        dtype = df[col].dtype
-        nulls = df[col].isnull().sum()
-        pct_null = (nulls / len(df)) * 100
-        unique = df[col].nunique()
-        sample = df[col].dropna().unique()[:5].tolist()
-        
-        col_info = (
-            f"- **{col}**: type={dtype}, nulls={nulls} ({pct_null:.1f}%), "
-            f"unique={unique}, samples={sample}"
-        )
-        profile.append(col_info)
-    
-    profile.append(f"\n### Head (First 5 rows)")
-    profile.append(df.head().to_string())
-    
-    return "\n".join(profile)
+        samples = df[col].dropna().astype(str).head(5).tolist()
+        lines.append(f"{col}: type={df[col].dtype}, nulls={df[col].isna().sum()}, samples={samples}")
+    return "\n".join(lines)
+
+
+def _unique_column_names(columns) -> list[str]:
+    names = []
+    used = set()
+    for index, column in enumerate(columns, start=1):
+        base = re.sub(r"[^a-z0-9]+", "_", str(column).strip().lower()).strip("_") or f"column_{index}"
+        name = base
+        suffix = 2
+        while name in used:
+            name = f"{base}_{suffix}"
+            suffix += 1
+        used.add(name)
+        names.append(name)
+    return names
+
+
+def _clean(df: pd.DataFrame, plan: dict | None = None) -> pd.DataFrame:
+    """Apply only known pandas operations; model output is never executable code."""
+    df = df.copy()
+    df.columns = _unique_column_names(df.columns)
+    if df.empty:
+        return df.dropna(axis=1, how="all")
+
+    for col in df.select_dtypes(include="object").columns:
+        df[col] = df[col].map(lambda value: value.strip() if isinstance(value, str) else value)
+        df[col] = df[col].replace(r"^\s*$", np.nan, regex=True)
+
+    df = df.dropna(axis=1, how="all")
+    df = df.drop_duplicates().copy()
+    plan = plan if isinstance(plan, dict) else {}
+    date_columns = plan.get("date_columns", [])
+    numeric_columns = plan.get("numeric_columns", [])
+    if not isinstance(date_columns, list):
+        date_columns = []
+    if not isinstance(numeric_columns, list):
+        numeric_columns = []
+
+    for col in df.select_dtypes(include="object").columns:
+        if col in numeric_columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+        elif col in date_columns or "date" in col or col.endswith("_at"):
+            converted = pd.to_datetime(df[col], errors="coerce", format="mixed")
+            if converted.notna().any():
+                df[col] = converted
+
+    for col in df.columns:
+        if not df[col].isna().any():
+            continue
+        if pd.api.types.is_numeric_dtype(df[col]):
+            value = df[col].median()
+        elif pd.api.types.is_datetime64_any_dtype(df[col]):
+            modes = df[col].mode()
+            value = modes.iloc[0] if not modes.empty else pd.NaT
+        else:
+            modes = df[col].mode()
+            value = modes.iloc[0] if not modes.empty else "Unknown"
+        if pd.notna(value):
+            df[col] = df[col].fillna(value)
+    return df
 
 
 def basic_cleaning_fallback(df: pd.DataFrame) -> pd.DataFrame:
-    """Standard rule-based cleaning as a fallback."""
-    df = df.copy()
-    
-    # 1. Drop columns that are entirely null
-    df = df.dropna(axis=1, how="all")
-    
-    # 2. Drop duplicates
-    df = df.drop_duplicates()
-    
-    for col in df.columns:
-        if df[col].dtype == "object":
-            df[col] = df[col].astype(str).str.strip()
-            df[col] = df[col].replace(["", "nan", "None", "NULL", "null"], np.nan)
-        
-        # Date parsing
-        if df[col].dtype == "object":
-            try:
-                # Be more aggressive with date conversion in fallback
-                converted = pd.to_datetime(df[col], errors="coerce")
-                valid_count = converted.notna().sum()
-                if valid_count > 0 and (valid_count / max(1, df[col].notna().sum()) >= 0.3):
-                    df[col] = converted
-            except:
-                pass
-
-    # Imputation
-    for col in df.columns:
-        if df[col].isnull().any():
-            if pd.api.types.is_numeric_dtype(df[col]):
-                median_val = df[col].median()
-                if not pd.isna(median_val):
-                    df[col] = df[col].fillna(median_val)
-            else:
-                mode = df[col].mode()
-                if not mode.empty:
-                    df[col] = df[col].fillna(mode[0])
-                    
-    return df.dropna()
+    return _clean(df)
 
 
 def data_cleaner(state: AnalystState) -> dict:
-    """
-    Agent 1 — AI Data Cleaner
-    - Analyzes data profile using LLM
-    - Generates and executes cleaning code
-    - Falls back to basic cleaning if AI fails
-    """
-    df: pd.DataFrame = state["raw_data"].copy()
-    data_profile = generate_data_profile(df)
-
-    prompt = f"""
-### ROLE
-You are an expert Data Scientist and Automation Engineer specializing in Data Cleaning. 
-Your task is to analyze the provided dataset profile and generate high-quality Python (pandas) code to clean it.
-
-### DATASET PROFILE
-{data_profile}
-
-### CLEANING OBJECTIVES
-1.  **Standardize Column Names**: Convert to `snake_case`, remove leading/trailing spaces, and ensure no special characters except underscores.
-2.  **Date/Time Conversion**: Convert columns that look like dates to `datetime64[ns]` objects.
-3.  **Missing Value Imputation**:
-    *   Numerical: Use median or mode based on distribution (prefer median for skewed data).
-    *   Categorical: Use mode or a placeholder like 'Unknown'.
-    *   Drop columns if >80% of values are missing.
-4.  **Data Type Integrity**: Ensure numerical columns are actually numeric (float/int).
-5.  **Deduplication**: Remove duplicate rows.
-6.  **Text Standardization**: Strip whitespace and fix casing for categorical columns.
-
-### STRICT OUTPUT FORMAT
-Your response MUST follow this exact structure:
-1. **Analysis**: A concise, 3-sentence summary of the cleaning strategy.
-2. **Cleaning Code**: The Python code block.
-
-### GUARDRAILS & RULES
-- Use ONLY the provided `df` variable.
-- DO NOT import `pandas` or `numpy` (they are pre-imported as `pd` and `np`).
-- DO NOT include `df = pd.read_csv(...)` or any data loading.
-- Ensure the code is production-ready and error-resistant.
-- Return ONLY the analysis and the code block.
-
-Example:
-Analysis: I will standardize column names to snake_case and handle missing values in 'price' using the median. Duplicate rows will also be removed.
-```python
-df.columns = [c.lower().replace(' ', '_').strip() for c in df.columns]
-df['price'] = pd.to_numeric(df['price'], errors='coerce').fillna(df['price'].median())
-df = df.drop_duplicates()
-```
-"""
-
-
+    df: pd.DataFrame = state["raw_data"]
+    prompt = f"""Review this CSV profile and suggest types. Return only JSON with
+"date_columns" and "numeric_columns" arrays of column names. Use the
+snake_case form of each name. Do not return code. Only include columns that
+clearly match the type.\n{generate_data_profile(df)}"""
     try:
         response = invoke_llm(prompt, agent_id=1)
-        print(f"AI Cleaning Response:\n{response}") # Debug log
-        
-        # Extract Analysis
-        analysis_match = re.search(r"Analysis:(.*?)(?=```python|###)", response, re.S | re.I)
-        analysis = analysis_match.group(1).strip() if analysis_match else "AI performed automated cleaning."
-        
-        # Extract Code
-        code_match = re.search(r"```python\n(.*?)```", response, re.S)
-        if code_match:
-            cleaning_code = code_match.group(1).strip()
-            
-            # Execute code safely
-            # Note: In a production environment, use a restricted sandbox
-            namespace = {"pd": pd, "np": np, "df": df}
-            exec(cleaning_code, namespace)
-            cleaned_df = namespace["df"]
-            
-            return {
-                "cleaned_data": cleaned_df,
-                "cleaning_report": f"### AI Cleaning Analysis\n{analysis}"
-            }
-        else:
-            raise ValueError("No cleaning code found in AI response.")
-
-    except Exception as e:
-        print(f"AI Cleaning failed: {e}. Falling back to basic cleaning.")
-        cleaned_df = basic_cleaning_fallback(df)
-        return {
-            "cleaned_data": cleaned_df,
-            "cleaning_report": f"### AI Cleaning Analysis (Fallback)\nAI failed to generate a plan: {str(e)}. Applied basic cleaning rules."
-        }
+        plan = json.loads(response)
+        if not isinstance(plan, dict):
+            raise ValueError("The cleaning plan must be a JSON object")
+        cleaned = _clean(df, plan)
+        report = "Standardized column names, removed duplicates, inferred selected types, and filled missing values."
+    except Exception:
+        cleaned = basic_cleaning_fallback(df)
+        report = "Applied rule-based cleaning because a valid AI type plan was unavailable."
+    return {"cleaned_data": cleaned, "cleaning_report": report}

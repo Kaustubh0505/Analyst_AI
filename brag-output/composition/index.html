@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920, height=1080">
+<title>Analyst AI — launch video</title>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+<script src="assets/music/audio-data.js"></script>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#f8fafc}
+body{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#0f172a}
+#root{position:relative;width:1920px;height:1080px;overflow:hidden;background:#f8fafc}
+.clip{position:absolute;inset:0}.scene{width:100%;height:100%;background:#f8fafc}
+.scene-content{width:100%;height:100%;padding:100px 135px;display:flex;flex-direction:column;justify-content:center;gap:30px}
+h1,h2,h3,p{margin:0}.eyebrow{color:#4338ca;font-size:24px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.hero-title{max-width:1300px;font-size:124px;line-height:1.04;letter-spacing:-.055em;font-weight:800}
+em{font-style:normal;color:#4f46e5}.subtitle{color:#475569;font-size:32px;line-height:1.35}
+.file-card{display:inline-flex;align-items:center;gap:23px;width:max-content;padding:24px 33px;background:#fff;border:2px solid #e2e8f0;border-radius:18px;box-shadow:0 20px 50px rgba(15,23,42,.08);font-size:29px;font-weight:700}
+.file-icon{display:grid;place-items:center;width:60px;height:60px;border-radius:14px;background:#eef2ff;color:#4338ca;font-size:31px}
+.topbar{display:flex;justify-content:space-between;align-items:center;height:100px;padding:25px 54px;background:#fff;border-bottom:2px solid #e2e8f0}
+.brand{display:flex;align-items:center;gap:18px;font-size:35px;font-weight:800;letter-spacing:-.035em}
+.brand-mark{display:grid;place-items:center;width:62px;height:62px;border-radius:15px;background:#4f46e5;color:#fff;font-size:39px}
+.status{display:flex;align-items:center;gap:12px;color:#475569;font-size:20px;font-weight:650}
+.status-dot{width:12px;height:12px;border-radius:50%;background:#16a34a}
+.workspace{width:1500px;margin:58px auto 0}.workspace-heading{text-align:center;font-size:58px;font-weight:800;letter-spacing:-.045em}
+.workspace-sub{margin-top:18px;text-align:center;font-size:26px;color:#475569}
+.dropzone{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;width:1140px;height:430px;margin:55px auto 0;border:3px dashed #a5b4fc;border-radius:22px;background:#fff;box-shadow:0 10px 30px rgba(15,23,42,.04)}
+.drop-icon{display:grid;place-items:center;width:100px;height:100px;border-radius:22px;background:#eef2ff;color:#4f46e5;font-size:49px}
+.drop-title{font-size:43px;font-weight:800}.drop-sub{color:#5e6d82;font-size:24px}
+.upload-file{position:absolute;left:1230px;top:550px;z-index:2;transform:rotate(7deg)}
+.progress-wrap{width:780px;height:16px;margin:38px auto 0;border-radius:20px;overflow:hidden;background:#e2e8f0}
+.progress-bar{width:100%;height:100%;background:#4f46e5;transform-origin:left}
+.progress-label{margin-top:16px;color:#4338ca;font-size:25px;font-weight:700;text-align:center}
+.app-shell{width:1590px;height:925px;margin:77px auto;overflow:hidden;border:2px solid #e2e8f0;border-radius:22px;background:#f8fafc;box-shadow:0 30px 80px rgba(15,23,42,.1)}
+.app-nav{display:flex;gap:10px;padding:13px 52px;background:#fff;border-bottom:2px solid #e2e8f0}
+.nav-step{padding:14px 28px;border-radius:11px;color:#475569;font-size:21px;font-weight:700}.nav-step.active{background:#eef2ff;color:#4338ca}
+.app-main{padding:38px 56px}.section-title{font-size:48px;letter-spacing:-.04em;font-weight:800}.section-desc{color:#475569;font-size:23px;margin-top:8px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:23px;margin-top:30px}
+.stat{padding:26px 28px;background:#fff;border:2px solid #e2e8f0;border-radius:17px;box-shadow:0 6px 18px rgba(15,23,42,.035)}
+.stat-name{display:inline-block;padding:7px 17px;border-radius:99px;background:#eef2ff;color:#4338ca;font-size:19px;font-weight:800}
+.stat-value{margin-top:18px;font-size:55px;font-weight:800;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.stat-note{color:#475569;font-size:19px;margin-top:5px}
+.chart-card{display:flex;gap:42px;align-items:center;margin-top:28px;padding:28px 36px;height:300px;background:#fff;border:2px solid #e2e8f0;border-radius:17px}
+.chart-copy{width:350px}.chart-copy h3{font-size:37px;line-height:1.13;letter-spacing:-.03em}.chart-copy p{margin-top:18px;color:#475569;font-size:20px;line-height:1.35}
+.chart{display:flex;align-items:end;justify-content:space-around;gap:30px;flex:1;height:260px;padding:0 24px 33px;border-bottom:2px solid #cbd5e1}
+.bar{width:104px;background:#6366f1;border-radius:9px 9px 0 0;transform-origin:bottom}.bar:nth-child(2){background:#818cf8}.bar:nth-child(3){background:#4f46e5}.bar:nth-child(4){background:#a5b4fc}
+.chat-panel{width:1425px;height:805px;margin:118px auto;border:2px solid #e2e8f0;border-radius:18px;background:#fff;box-shadow:0 25px 70px rgba(15,23,42,.09);display:flex;flex-direction:column;overflow:hidden}
+.chat-head{display:flex;gap:18px;align-items:center;padding:28px 40px;border-bottom:2px solid #e2e8f0;font-size:31px;font-weight:800}
+.chat-mark{width:54px;height:54px;display:grid;place-items:center;background:#4f46e5;color:white;border-radius:14px;font-size:32px}
+.messages{flex:1;display:flex;flex-direction:column;gap:28px;padding:55px 64px;background:#f8fafc}
+.message-user{align-self:flex-end;padding:25px 32px;border-radius:20px 20px 5px 20px;background:#4f46e5;color:#fff;font-size:29px;font-weight:600}
+.message-ai{align-self:flex-start;padding:28px 34px;max-width:900px;border:2px solid #e2e8f0;border-radius:20px 20px 20px 5px;background:#fff;font-size:29px;line-height:1.35}
+.message-ai strong{color:#4338ca}.download{align-self:flex-start;padding:16px 25px;border:2px solid #e2e8f0;border-radius:12px;background:#fff;color:#0f172a;font-size:23px;font-weight:750}
+.chat-input{margin:0 40px 32px;display:flex;justify-content:space-between;padding:16px 18px 16px 26px;border:2px solid #cbd5e1;border-radius:14px;color:#5e6d82;font-size:23px}
+.send{width:49px;height:42px;display:grid;place-items:center;border-radius:10px;background:#4f46e5;color:#fff}
+.outro-content{align-items:center;text-align:center}.outro-mark{width:125px;height:125px;border-radius:28px;font-size:77px}
+.outro-name{font-size:100px;font-weight:800;letter-spacing:-.06em}.outro-line{max-width:1250px;font-size:63px;line-height:1.15;font-weight:750;letter-spacing:-.04em}
+.sample-note{position:absolute;right:35px;bottom:20px;color:#5e6d82;font-size:16px}
+</style>
+</head>
+<body>
+<div data-hf-id="hf-3uxp" id="root" data-composition-id="main" data-start="0" data-duration="21" data-width="1920" data-height="1080">
+  <div data-hf-id="hf-0xqc" id="scene1" class="clip scene" data-start="0" data-duration="3.4" data-track-index="0"><div data-hf-id="hf-cn5c" class="scene-content">
+    <div data-hf-id="hf-tb1j" id="s1-eye" class="eyebrow">Analyst AI</div>
+    <h1 data-hf-id="hf-7nb6" id="s1-title" class="hero-title">A CSV is <em data-hf-id="hf-3nq0">not</em> an answer.</h1>
+    <p data-hf-id="hf-apx2" id="s1-sub" class="subtitle">Start with a file. End with a clearer view.</p>
+    <div data-hf-id="hf-8dv6" id="s1-file" class="file-card"><span data-hf-id="hf-woq3" class="file-icon">▦</span><span data-hf-id="hf-szpd">Walmart.csv</span></div>
+  </div></div>
+  <div data-hf-id="hf-h3u5" id="scene2" class="clip scene" data-start="2.6" data-duration="4.4" data-track-index="1" data-layout-allow-overlap="">
+    <div data-hf-id="hf-mndw" class="topbar"><div data-hf-id="hf-u1mn" class="brand"><span data-hf-id="hf-7pq0" class="brand-mark">✦</span>Analyst AI</div><div data-hf-id="hf-8l3j" class="status">WORKSPACE</div></div>
+    <div data-hf-id="hf-e8vj" class="workspace"><h2 data-hf-id="hf-umzp" id="s2-heading" class="workspace-heading">Turn your data into <em data-hf-id="hf-72ot">clear insights</em></h2>
+      <p data-hf-id="hf-824e" id="s2-sub" class="workspace-sub">Upload your dataset and let our AI agents handle the complexity.</p>
+      <div data-hf-id="hf-d0zm" id="s2-drop" class="dropzone"><span data-hf-id="hf-pbb5" class="drop-icon">⇧</span><h3 data-hf-id="hf-b3uw" class="drop-title">Drop your CSV here</h3><p data-hf-id="hf-3v13" class="drop-sub">or click to browse from your computer</p></div>
+      <div data-hf-id="hf-y169" id="s2-file" class="file-card upload-file"><span data-hf-id="hf-bfgr" class="file-icon">▦</span><span data-hf-id="hf-9h3p">Walmart.csv</span></div>
+      <div data-hf-id="hf-xed9" id="s2-progress" class="progress-wrap"><div data-hf-id="hf-8qrw" id="s2-progress-bar" class="progress-bar"></div></div>
+      <p data-hf-id="hf-xo4s" id="s2-progress-label" class="progress-label">Analyzing dataset…</p>
+    </div>
+  </div>
+  <div data-hf-id="hf-bx7w" id="scene3" class="clip scene" data-start="6.6" data-duration="5.4" data-track-index="2" data-layout-allow-overlap="">
+    <div data-hf-id="hf-4acs" class="app-shell"><div data-hf-id="hf-qwf0" class="topbar"><div data-hf-id="hf-3a9r" class="brand"><span data-hf-id="hf-m380" class="brand-mark">✦</span>Analyst AI</div><div data-hf-id="hf-cbll" class="status"><span data-hf-id="hf-i0ip" class="status-dot"></span>Dataset ready</div></div>
+      <div data-hf-id="hf-72ep" class="app-nav"><span data-hf-id="hf-5aug" class="nav-step">Data source</span><span data-hf-id="hf-h3ra" class="nav-step active">Insights</span><span data-hf-id="hf-e4ke" class="nav-step">Charts</span><span data-hf-id="hf-mb5x" class="nav-step">AI chat</span><span data-hf-id="hf-0301" class="nav-step">Report</span></div>
+      <div data-hf-id="hf-yb6x" class="app-main"><h2 data-hf-id="hf-bmal" id="s3-title" class="section-title">Analysis overview</h2><p data-hf-id="hf-rjg0" id="s3-desc" class="section-desc">A concise view of your dataset and its key findings.</p>
+        <div data-hf-id="hf-rhep" class="stats"><div data-hf-id="hf-9rhj" id="stat1" class="stat"><span data-hf-id="hf-dkoc" class="stat-name">Rows</span><div data-hf-id="hf-m6lk" class="stat-value">3,203</div><div data-hf-id="hf-23sr" class="stat-note">Sample CSV records</div></div>
+          <div data-hf-id="hf-yvzw" id="stat2" class="stat"><span data-hf-id="hf-aeds" class="stat-name">Columns</span><div data-hf-id="hf-ew6l" class="stat-value">12</div><div data-hf-id="hf-nzkv" class="stat-note">Available fields</div></div>
+          <div data-hf-id="hf-znnp" id="stat3" class="stat"><span data-hf-id="hf-4k7v" class="stat-name">Findings</span><div data-hf-id="hf-gdng" class="stat-value">AI</div><div data-hf-id="hf-rdnj" class="stat-note">Generated observations</div></div></div>
+        <div data-hf-id="hf-463f" id="s3-chart-card" class="chart-card"><div data-hf-id="hf-x2ey" class="chart-copy"><h3 data-hf-id="hf-j68b">Explore the patterns</h3><p data-hf-id="hf-brf3">Interactive charts turn the uploaded rows into a view you can use.</p></div>
+          <div data-hf-id="hf-ntnc" class="chart"><span data-hf-id="hf-dx45" class="bar" style="height:41%"></span><span data-hf-id="hf-9wgx" class="bar" style="height:67%"></span><span data-hf-id="hf-74xu" class="bar" style="height:88%"></span><span data-hf-id="hf-n6lw" class="bar" style="height:55%"></span><span data-hf-id="hf-he29" class="bar" style="height:74%"></span></div></div>
+      </div></div><div data-hf-id="hf-qsur" class="sample-note">Illustrative view · bundled sample CSV</div>
+  </div>
+  <div data-hf-id="hf-mil8" id="scene4" class="clip scene" data-start="11.6" data-duration="5.4" data-track-index="3" data-layout-allow-overlap="">
+    <div data-hf-id="hf-b4vf" class="chat-panel"><div data-hf-id="hf-wn5j" id="s4-head" class="chat-head"><span data-hf-id="hf-pyp7" class="chat-mark">✦</span>Ask your data</div>
+      <div data-hf-id="hf-r2nw" class="messages"><div data-hf-id="hf-lybb" id="s4-question" class="message-user">How many rows are in this dataset?</div><div data-hf-id="hf-cgai" id="s4-answer" class="message-ai">There are <strong data-hf-id="hf-rwk1">3,203 rows</strong> in the uploaded sample CSV.</div><div data-hf-id="hf-ovtr" id="s4-download" class="download">↓ &#160; Download CSV</div></div>
+      <div data-hf-id="hf-d7k9" id="s4-input" class="chat-input"><span data-hf-id="hf-35bv">Ask your data anything...</span><span data-hf-id="hf-nwzp" class="send">➤</span></div>
+    </div><div data-hf-id="hf-xy7g" class="sample-note">Illustrative chat using the bundled sample CSV</div>
+  </div>
+  <div data-hf-id="hf-hybo" id="scene5" class="clip scene" data-start="16.6" data-duration="4.4" data-track-index="4"><div data-hf-id="hf-g33x" class="scene-content outro-content">
+    <div data-hf-id="hf-wmpi" id="s5-mark" class="brand-mark outro-mark">✦</div><h2 data-hf-id="hf-ji9a" id="s5-name" class="outro-name">Analyst AI</h2><p data-hf-id="hf-0u6g" id="s5-line" class="outro-line">Turn your data into <em data-hf-id="hf-aubt">clear insights.</em></p>
+  </div></div>
+  <audio data-hf-id="hf-n4ty" id="music" data-start="0" data-duration="21" data-track-index="10" data-volume="0.24" data-fade-in="0.5" data-fade-out="1.4" src="assets/music/happy-beats-business-moves-vol-10-by-ende-dot-app.mp3"></audio>
+  <audio data-hf-id="hf-hyve" id="sfx-drop" data-start="4.55" data-duration="0.10" data-track-index="11" data-volume="0.22" src="assets/sfx/click_001.ogg"></audio>
+  <audio data-hf-id="hf-02t8" id="sfx-card1" data-start="8.22" data-duration="0.23" data-track-index="12" data-volume="0.12" src="assets/sfx/rollover1.ogg"></audio>
+  <audio data-hf-id="hf-1pmk" id="sfx-card2" data-start="8.73" data-duration="0.23" data-track-index="13" data-volume="0.12" src="assets/sfx/rollover1.ogg"></audio>
+  <audio data-hf-id="hf-02zk" id="sfx-card3" data-start="9.29" data-duration="0.23" data-track-index="14" data-volume="0.12" src="assets/sfx/rollover1.ogg"></audio>
+  <audio data-hf-id="hf-gtur" id="sfx-send" data-start="14.25" data-duration="0.10" data-track-index="15" data-volume="0.22" src="assets/sfx/click_001.ogg"></audio>
+  <audio data-hf-id="hf-i62w" id="sfx-done" data-start="15.82" data-duration="0.10" data-track-index="16" data-volume="0.17" src="assets/sfx/click_001.ogg"></audio>
+</div>
+<script>
+window.__timelines=window.__timelines||{};
+const tl=gsap.timeline({paused:true});
+tl.from('#scene1',{opacity:0,duration:.42,ease:'power1.out'},.08);
+tl.from('#s1-eye',{y:24,opacity:0,duration:.45,ease:'power2.out'},.2);
+tl.from('#s1-title',{y:45,opacity:0,duration:.62,ease:'expo.out'},.35);
+tl.from('#s1-sub',{y:24,opacity:0,duration:.52,ease:'sine.out'},.75);
+tl.from('#s1-file',{y:35,scale:.92,opacity:0,duration:.55,ease:'back.out(1.3)'},1.25);
+tl.from('#scene2',{opacity:0,duration:.45,ease:'sine.inOut'},2.6);
+tl.from('#s2-heading',{y:28,opacity:0,duration:.55,ease:'expo.out'},2.9);
+tl.from('#s2-sub',{y:18,opacity:0,duration:.48,ease:'power2.out'},3.15);
+tl.from('#s2-drop',{y:36,scale:.97,opacity:0,duration:.58,ease:'back.out(1.1)'},3.4);
+tl.from('#s2-file',{x:190,y:130,rotation:12,opacity:0,duration:.4,ease:'power3.out'},3.78);
+tl.to('#s2-file',{x:-340,y:-76,rotation:-4,scale:.55,opacity:.18,duration:.65,ease:'power2.inOut'},4.2);
+tl.from('#s2-progress',{y:18,opacity:0,duration:.4,ease:'power2.out'},4.6);
+tl.from('#s2-progress-label',{opacity:0,duration:.4,ease:'sine.out'},4.65);
+tl.from('#s2-progress-bar',{scaleX:0,duration:1.35,ease:'power1.inOut'},4.7);
+tl.from('#scene3',{opacity:0,duration:.45,ease:'sine.inOut'},6.6);
+tl.from('#s3-title',{y:24,opacity:0,duration:.55,ease:'expo.out'},6.96);
+tl.from('#s3-desc',{y:18,opacity:0,duration:.5,ease:'power2.out'},7.18);
+// beat-grid: stat cards at 8.22s, 8.73s, and 9.29s; hold together afterward.
+tl.from('#stat1',{y:38,opacity:0,duration:.48,ease:'back.out(1.2)'},8.22);
+tl.from('#stat2',{y:38,opacity:0,duration:.48,ease:'power3.out'},8.73);
+tl.from('#stat3',{y:38,opacity:0,duration:.48,ease:'expo.out'},9.29);
+tl.from('#s3-chart-card',{y:28,opacity:0,duration:.5,ease:'power2.out'},9.55);
+tl.from('.bar',{scaleY:0,stagger:.12,duration:.58,ease:'power2.out'},9.86);
+tl.from('#scene4',{opacity:0,duration:.5,ease:'sine.inOut'},11.6);
+tl.from('#s4-head',{y:16,opacity:0,duration:.46,ease:'power2.out'},11.92);
+tl.from('#s4-input',{y:17,opacity:0,duration:.52,ease:'expo.out'},12.18);
+tl.from('#s4-question',{x:38,opacity:0,duration:.57,ease:'power3.out'},12.75);
+tl.from('#s4-answer',{x:-34,opacity:0,duration:.58,ease:'sine.out'},14.25);
+// beat-locked: download payoff near the 15.82s cue.
+tl.from('#s4-download',{y:18,opacity:0,duration:.45,ease:'back.out(1.2)'},15.82);
+tl.from('#scene5',{opacity:0,duration:.58,ease:'sine.inOut'},16.6);
+tl.from('#s5-mark',{y:34,scale:.84,opacity:0,duration:.63,ease:'back.out(1.3)'},17.2);
+tl.from('#s5-name',{y:35,opacity:0,duration:.62,ease:'expo.out'},17.75);
+tl.from('#s5-line',{y:26,opacity:0,duration:.56,ease:'power2.out'},18.35);
+// beat-locked: restrained final emphasis near 20.19s.
+tl.fromTo('#s5-mark',{boxShadow:'0 0 0 rgba(79,70,229,0)'},{boxShadow:'0 0 55px rgba(79,70,229,.25)',duration:.5,ease:'sine.out'},20.19);
+// The existing brand marks breathe slightly with the music's bass energy.
+for (let frame=0; frame<window.AUDIO_DATA.totalFrames; frame++) {
+  const bass=window.AUDIO_DATA.frames[frame].bands[0];
+  tl.call(() => {
+    document.querySelectorAll('.brand-mark:not(#s5-mark)').forEach(el => {
+      el.style.boxShadow=`0 0 ${Math.round(4+bass*16)}px rgba(79,70,229,${(bass*.13).toFixed(3)})`;
+    });
+  },[],frame/window.AUDIO_DATA.fps);
+}
+window.__timelines.main=tl;
+tl.seek(0);
+</script>
+</body>
+</html>
