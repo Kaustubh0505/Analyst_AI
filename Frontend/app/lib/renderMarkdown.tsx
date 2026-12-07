@@ -14,19 +14,7 @@ export function renderMarkdown(text: string): React.ReactNode[] {
     }
     if (part.startsWith("`") && part.endsWith("`")) {
       return (
-        <code
-          key={i}
-          style={{
-            background: "rgba(99,102,241,0.08)",
-            color: "var(--accent-primary)",
-            padding: "1px 6px",
-            borderRadius: 4,
-            fontSize: "0.92em",
-            fontFamily: "monospace",
-          }}
-        >
-          {part.slice(1, -1)}
-        </code>
+        <code key={i}>{part.slice(1, -1)}</code>
       );
     }
     return part;
