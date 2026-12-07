@@ -1,97 +1,82 @@
-import { useState } from "react";
-import { fetchReport } from "../lib/api";
+import { useEffect, useState } from "react";
+import { Clipboard, Download, Printer, Share2 } from "lucide-react";
 import { useAnalyst } from "../context/AnalystContext";
+import { errorMessage, fetchReport } from "../lib/api";
+import { downloadText } from "../lib/download";
+import { leadFigure } from "../lib/figures";
 import { renderMarkdown } from "../lib/renderMarkdown";
+import { Figure } from "./Figure";
 
-export function ReportSection() {
-  const { sessionId, report, setReport } = useAnalyst();
-  const [loading, setLoading] = useState(false);
+function reportSections(text: string) {
+  const sections: { title?: string; body: string[] }[] = [{ body: [] }];
+  for (const line of text.split(/\r?\n/)) {
+    const heading = line.match(/^#{1,6}\s+(.+?)\s*#*$/) ??
+      line.match(/^\s*\d+[.)]\s*\*\*([^*]+)\*\*\s*:?\s*$/) ??
+      line.match(/^\s*\d+[.)]\s*((?:Executive Summary|Data Quality(?: (?:Summary|Assessment))?|Key Findings|Visualization Highlights|Strategic Recommendations|Conclusion))\s*:?\s*$/i);
+    if (heading) sections.push({ title: heading[1].replace(/^\*\*|\*\*$/g, "").trim(), body: [] });
+    else sections.at(-1)!.body.push(line);
+  }
+  return sections.filter((section) => section.title || section.body.some((line) => line.trim()));
+}
+
+export function ReportSection({ active }: { active: boolean }) {
+  const { state } = useAnalyst();
+  const [report, setReport] = useState("");
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [feedback, setFeedback] = useState("");
+  const session = state.upload!.session_id;
+  const ready = state.phase === "ready";
 
-  async function handleFetchReport() {
-    if (!sessionId) return;
-    setLoading(true);
+  useEffect(() => {
+    if (!active || !ready || report) return;
+    const controller = new AbortController();
     setError("");
+    fetchReport(session, controller.signal).then(({ report: text }) => {
+      if (controller.signal.aborted) return;
+      if (typeof text !== "string" || !text.trim() || /^Error generating report:/i.test(text.trim())) {
+        setError("Report text is unavailable for this analysis. Analyze the original again to request a new report.");
+      } else setReport(text);
+    }).catch((failure) => {
+      if (!controller.signal.aborted) setError(errorMessage(failure, "Could not retrieve the report. Try again."));
+    });
+    return () => controller.abort();
+  }, [active, ready, session, attempt, report]);
+
+  async function share(copyOnly = false) {
+    setFeedback("");
     try {
-      const res = await fetchReport(sessionId);
-      setReport(res.report);
-    } catch (err: any) {
-      setError(
-        err?.response?.data?.detail ??
-          "Failed to fetch report. Make sure /analyze has been run first."
-      );
-    } finally {
-      setLoading(false);
+      if (!copyOnly && navigator.share) await navigator.share({ title: `Analyst AI report · ${state.name}`, text: report });
+      else {
+        await navigator.clipboard.writeText(report);
+        setFeedback("Report copied.");
+      }
+    } catch (failure) {
+      if (!(failure instanceof DOMException && failure.name === "AbortError")) setFeedback("Could not share or copy this report. You can download the text instead.");
     }
   }
 
-  function handleDownloadReport() {
-    if (!report) return;
-    const blob = new Blob([report], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "analyst_report.txt";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  if (!state.analysis || state.phase === "analyzing") return <p role="status" className="muted">The report is available after analysis finishes.</p>;
+  if (error) return <div className="stack"><p className="notice error" role="alert">{error}</p>
+    <button className="btn-secondary self-start" onClick={() => setAttempt(attempt + 1)}>Retry report</button></div>;
+  if (!report) return <p role="status" className="muted">Loading report…</p>;
 
-  return (
-    <div className="report-wrapper">
-      <div className="section-header">
-        <h2 className="section-title">📄 Analyst Report</h2>
-        {report && (
-          <button className="btn-outline" onClick={handleDownloadReport}>
-            ⬇ Download
-          </button>
-        )}
-      </div>
-
-      {!sessionId && (
-        <div className="status-warn">⚠️ Upload and analyze a CSV first to generate a report.</div>
-      )}
-
-      {!report && sessionId && (
-        <div className="report-placeholder">
-          <div className="report-placeholder-icon">📋</div>
-          <h3>Report not loaded yet</h3>
-          <p>
-            The AI has compiled a professional analyst report from your data. Click below to load it.
-          </p>
-          <button
-            id="fetch-report-btn"
-            className={`btn-primary ${loading ? "loading" : ""}`}
-            onClick={handleFetchReport}
-            disabled={loading || !sessionId}
-          >
-            {loading ? "Loading report…" : "Load Full Report"}
-          </button>
-        </div>
-      )}
-
-      {error && <div className="status-error">{error}</div>}
-
-      {report && (
-        <div className="report-content">
-          <div className="report-actions">
-            <button
-              id="fetch-report-btn"
-              className="btn-outline"
-              onClick={handleFetchReport}
-              disabled={loading}
-            >
-              {loading ? "Refreshing…" : "🔄 Refresh Report"}
-            </button>
-          </div>
-          <div className="report-sections">
-            {report.split(/\n(?=\d+\.\s)/).map((section, i) => (
-              <div key={i} className="report-section-card">
-                <p className="report-text">{renderMarkdown(section.trim())}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+  const figure = leadFigure(state.analysis.figures);
+  return <div className="stack page-stack">
+    <div className="actions report-tools">
+      <button className="btn-primary" onClick={() => downloadText(report, "analyst_report.txt")}><Download size={16} aria-hidden="true" /> Download report text</button>
+      <button className="btn-secondary" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print</button>
+      <button className="btn-secondary" onClick={() => void share()}><Share2 size={16} aria-hidden="true" /> Share</button>
+      <button className="btn-secondary" onClick={() => void share(true)}><Clipboard size={16} aria-hidden="true" /> Copy text</button>
     </div>
-  );
+    {feedback && <p role="status">{feedback}</p>}
+    <article className="report-document stack">
+      <header><h2>{state.name}</h2><p className="muted">Report on the analyzed upload · AI-generated text</p></header>
+      {reportSections(report).map((section, i) => <section className="report-section stack" key={i}>
+        {section.title && <h3>{section.title}</h3>}
+        {section.body.some((line) => line.trim()) && <p className="report-text">{renderMarkdown(section.body.join("\n").trim())}</p>}
+      </section>)}
+      {figure && <section className="ruled stack"><h2>Figure from this analysis</h2><Figure figure={figure} /></section>}
+    </article>
+  </div>;
 }

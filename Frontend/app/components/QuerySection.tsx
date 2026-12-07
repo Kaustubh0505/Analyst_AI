@@ -1,178 +1,115 @@
-import { useState, useRef, useEffect } from "react";
-import { queryData, getExportURL } from "../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { Send } from "lucide-react";
 import { useAnalyst } from "../context/AnalystContext";
+import { clearQueryHistory, errorMessage, fetchQueryHistory, getExportURL, queryData } from "../lib/api";
+import type { QueryEntry } from "../lib/api";
 import { renderMarkdown } from "../lib/renderMarkdown";
 
-interface QAEntry {
-  question: string;
-  answer: string;
-  intent: string;
-  download_available: boolean;
-}
-
-const INTENT_COLORS: Record<string, string> = {
-  question: "#818cf8",
-  manipulation: "#fb923c",
-};
-
-const INTENT_ICONS: Record<string, string> = {
-  question: "💬",
-  manipulation: "⚙️",
-};
-
-const SUGGESTIONS = [
-  "What is the average value of each numeric column?",
-  "Which column has the most null values?",
-  "What are the top 5 most frequent values in the category column?",
-  "Remove duplicate rows from the dataset",
-  "Fill missing values in the age column with the mean",
+const suggestions = [
+  "How many rows are in this dataset?",
+  "Which categories appear most often?",
+  "Summarize the numeric columns",
+  "Remove duplicate rows",
 ];
 
-export function QuerySection() {
-  const { sessionId, setDownloadAvailable } = useAnalyst();
-  const [question, setQuestion] = useState("");
-  const [history, setHistory] = useState<QAEntry[]>([]);
-  const [loading, setLoading] = useState(false);
+export function QuerySection({ active }: { active: boolean }) {
+  const { state, beginChat, finishChat } = useAnalyst();
+  const session = state.upload!.session_id;
+  const [entries, setEntries] = useState<QueryEntry[] | null>(null);
+  const [draft, setDraft] = useState("");
+  const [submitted, setSubmitted] = useState("");
   const [error, setError] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [historyRetry, setHistoryRetry] = useState(0);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const clearButton = useRef<HTMLButtonElement>(null);
+  const busy = state.chatBusy || state.phase === "analyzing" || historyLoading;
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [history]);
+    if (!active || entries !== null) return;
+    const controller = new AbortController();
+    setHistoryLoading(true);
+    fetchQueryHistory(session, controller.signal)
+      .then((history) => { if (!controller.signal.aborted) setEntries(Array.isArray(history) ? history : []); })
+      .catch((failure) => { if (!controller.signal.aborted) setError(errorMessage(failure, "Could not load the conversation.")); })
+      .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
+    return () => {
+      controller.abort();
+      setHistoryLoading(false);
+    };
+  }, [session, active, historyRetry, entries === null]);
 
-  async function handleQuery() {
-    const q = question.trim();
-    if (!q || !sessionId || loading) return;
-    setLoading(true);
+  async function ask() {
+    const question = draft.trim();
+    if (!question || question.length > 2000 || busy || !beginChat()) return;
     setError("");
+    setSubmitted(question);
+    setDraft("");
+    let changed = false;
     try {
-      const res = await queryData(q, sessionId);
-      setHistory((prev) => [
-        ...prev,
-        {
-          question: q,
-          answer: res.answer ?? "(No answer returned)",
-          intent: res.intent ?? "question",
-          download_available: res.download_available ?? false,
-        },
-      ]);
-      if (res.download_available) setDownloadAvailable(true);
-      setQuestion("");
-    } catch (err: any) {
-      setError(err?.response?.data?.detail ?? "Query failed. Is the backend running?");
+      const result = await queryData(question, session);
+      changed = result.download_available === true;
+      setEntries((previous) => [...(previous ?? []), {
+        question, answer: typeof result.answer === "string" && result.answer.trim() ? result.answer : "No answer was returned.",
+        intent: result.intent, download_available: changed,
+      }]);
+    } catch (failure) {
+      setDraft(question);
+      setError(errorMessage(failure, "The question could not be sent. Try again."));
     } finally {
-      setLoading(false);
+      setSubmitted("");
+      finishChat(changed);
     }
   }
 
-  return (
-    <div className="query-wrapper">
-      <div className="section-header">
-        <h2 className="section-title">💬 Ask Your Data</h2>
-        {sessionId && <span className="badge badge-green">Session active</span>}
-      </div>
+  async function clear() {
+    if (busy || !beginChat()) return;
+    setError("");
+    try {
+      await clearQueryHistory(session);
+      setEntries([]);
+      setConfirmClear(false);
+      input.current?.focus();
+    } catch (failure) {
+      setError(errorMessage(failure, "Could not clear the conversation."));
+    } finally {
+      finishChat();
+    }
+  }
 
-      {/* Suggestions */}
-      {history.length === 0 && (
-        <div className="suggestions">
-          <p className="suggestions-label">Try asking:</p>
-          <div className="suggestions-list">
-            {SUGGESTIONS.map((s) => (
-              <button
-                key={s}
-                className="suggestion-chip"
-                onClick={() => { setQuestion(s); inputRef.current?.focus(); }}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+  return <div className="stack page-stack chat-page">
+    <p className="muted">Ask about {state.name} or request a change to the working copy. Sending an edit request can update that copy.</p>
+    {entries?.length ? <div className="stack">
+      <button ref={clearButton} className="btn-secondary self-start" disabled={busy} onClick={() => setConfirmClear(true)}>Clear history</button>
+      {confirmClear && <div className="notice stack">
+        <p>Clear this conversation? Dataset changes are kept.</p>
+        <div className="actions"><button className="btn-secondary" disabled={busy} onClick={clear}>Clear conversation</button>
+          <button className="btn-secondary" onClick={() => { setConfirmClear(false); clearButton.current?.focus(); }}>Cancel</button></div>
+      </div>}
+    </div> : null}
+    <div className="stack conversation" aria-label="Dataset conversation" aria-live="polite">
+      {historyLoading && <p role="status">Loading conversation…</p>}
+      {entries?.map((entry, i) => <article className="chat-turn stack" key={i}>
+        <p className="question"><strong>You</strong><br />{entry.question}</p>
+        <div className="response stack"><strong>{entry.download_available ? "Dataset updated" : entry.intent === "manipulation" ? "Edit result" : "Answer"}</strong>
+          <p>{renderMarkdown(entry.answer)}</p>
+          {entry.download_available && <a className="btn-secondary self-start" href={getExportURL(session)} download>Download current CSV</a>}
         </div>
-      )}
-
-      {/* Chat history */}
-      <div className="chat-history">
-        {history.length === 0 && (
-          <div className="chat-empty">
-            <span>Start a conversation with your data ↓</span>
-          </div>
-        )}
-        {history.map((entry, i) => (
-          <div key={i} className="chat-entry">
-            {/* User bubble */}
-            <div className="bubble bubble-user">
-              <span className="bubble-icon">👤</span>
-              <p>{entry.question}</p>
-            </div>
-
-            {/* AI bubble */}
-            <div className="bubble bubble-ai">
-              <span className="bubble-icon">🤖</span>
-              <div>
-                <div className="bubble-meta">
-                  <span
-                    className="intent-badge"
-                    style={{ borderColor: INTENT_COLORS[entry.intent] ?? "#818cf8", color: INTENT_COLORS[entry.intent] ?? "#818cf8" }}
-                  >
-                    {INTENT_ICONS[entry.intent] ?? "💬"} {entry.intent}
-                  </span>
-                </div>
-                <p className="bubble-answer">{renderMarkdown(entry.answer)}</p>
-                {entry.download_available && sessionId && (
-                  <a
-                    className="download-link"
-                    href={getExportURL(sessionId)}
-                    download="exported_data.csv"
-                  >
-                    ⬇ Download Modified CSV
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
-        {loading && (
-          <div className="bubble bubble-ai loading-bubble">
-            <span className="bubble-icon">🤖</span>
-            <div className="typing-dots">
-              <span /><span /><span />
-            </div>
-          </div>
-        )}
-        <div ref={bottomRef} />
-      </div>
-
-      {/* Error */}
-      {error && <div className="status-error">{error}</div>}
-
-      {/* Input */}
-      <div className="query-input-row">
-        {!sessionId && (
-          <p className="upload-hint">⚠️ Upload a file first to start chatting.</p>
-        )}
-        <div className="query-input-wrap">
-          <input
-            ref={inputRef}
-            id="query-input"
-            className="query-input"
-            type="text"
-            placeholder={sessionId ? "Ask a question or give a data manipulation command…" : "Upload a CSV to get started"}
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleQuery()}
-            disabled={!sessionId || loading}
-          />
-          <button
-            id="query-submit-btn"
-            className="btn-send"
-            onClick={handleQuery}
-            disabled={!sessionId || loading || !question.trim()}
-          >
-            {loading ? "…" : "Send ↑"}
-          </button>
-        </div>
-      </div>
+      </article>)}
+      {submitted && <article className="chat-turn stack"><p className="question"><strong>You</strong><br />{submitted}</p><p role="status">Waiting for an answer…</p></article>}
     </div>
-  );
+    {error && <div className="stack"><p className="notice error" role="alert">{error}</p>
+      {entries === null && <button className="btn-secondary self-start" onClick={() => { setError(""); setHistoryRetry(historyRetry + 1); }}>Retry history</button>}</div>}
+    <div className="actions" aria-label="Suggested questions">
+      {suggestions.map((suggestion) => <button className="btn-secondary" key={suggestion} disabled={busy} onClick={() => { setDraft(suggestion); input.current?.focus(); }}>{suggestion}</button>)}
+    </div>
+    <form className="stack" onSubmit={(event) => { event.preventDefault(); void ask(); }}>
+      <label className="field-label">Question or edit request
+        <textarea ref={input} className="field-control" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={2000} rows={3}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(); } }} />
+      </label>
+      <button className="btn-primary self-start" disabled={busy || !draft.trim()}><Send size={16} aria-hidden="true" /> Send request</button>
+    </form>
+  </div>;
 }
