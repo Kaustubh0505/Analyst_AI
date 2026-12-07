@@ -1,38 +1,71 @@
 import axios from "axios";
 
 const BASE_URL = import.meta.env.VITE_BACKEND_URL ?? "http://127.0.0.1:8000";
-
 export const api = axios.create({ baseURL: BASE_URL });
 
-// 1. Upload CSV → { message, session_id, rows, columns[] }
-export async function uploadCSV(file: File) {
-  const form = new FormData();
-  form.append("file", file);
-  const res = await api.post("/upload", form, {
-    headers: { "Content-Type": "multipart/form-data" },
+export interface UploadResult {
+  session_id: string;
+  rows: number;
+  columns: string[];
+}
+
+export interface QueryEntry {
+  question: string;
+  answer: string;
+  intent: string;
+  download_available: boolean;
+}
+
+export const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+
+export function errorMessage(error: unknown, fallback: string) {
+  if (!axios.isAxiosError(error)) return fallback;
+  const detail = error.response?.data?.detail;
+  if (typeof detail === "string") {
+    if (/no data (uploaded|found)|no session/i.test(detail)) {
+      return "This dataset session has expired. Upload the CSV again.";
+    }
+    return detail;
+  }
+  if (Array.isArray(detail) && typeof detail[0]?.msg === "string") return detail[0].msg;
+  return fallback;
+}
+
+export async function uploadCSV(file: File, signal: AbortSignal, onProgress: (percent: number | null) => void) {
+  const body = new FormData();
+  body.append("file", file);
+  const { data } = await api.post<UploadResult>("/upload", body, {
+    signal,
+    onUploadProgress: ({ loaded, total }) => onProgress(total ? Math.min(100, Math.floor(100 * loaded / total)) : null),
   });
-  return res.data;
+  if (typeof data?.session_id !== "string" || !Number.isSafeInteger(data.rows) ||
+      !Array.isArray(data.columns) || strings(data.columns).length !== data.columns.length) {
+    throw new Error("Invalid upload response");
+  }
+  return data;
 }
 
-// 2. Run full AI analysis pipeline → { insights[], charts[], eda_summary{} }
-export async function analyzeData(session_id = "default") {
-  const res = await api.post(`/analyze?session_id=${session_id}`);
-  return res.data;
+export async function analyzeData(session_id: string, signal: AbortSignal) {
+  return (await api.post<unknown>("/analyze", null, { params: { session_id }, signal })).data;
 }
 
-// 3. Q&A or data manipulation → { answer, intent, manipulation_plan, download_available }
-export async function queryData(question: string, session_id = "default") {
-  const res = await api.post("/query", { question, session_id });
-  return res.data;
+export async function queryData(question: string, session_id: string) {
+  return (await api.post<Omit<QueryEntry, "question">>("/query", { question, session_id })).data;
 }
 
-// 4. Fetch full analyst report → { report }
-export async function fetchReport(session_id = "default") {
-  const res = await api.get(`/report?session_id=${session_id}`);
-  return res.data;
+export async function fetchQueryHistory(session_id: string, signal?: AbortSignal) {
+  return (await api.get<{history: QueryEntry[]}>("/query/history", { params: { session_id }, signal })).data.history;
 }
 
-// 5. Download cleaned/manipulated CSV
-export function getExportURL(session_id = "default") {
-  return `${BASE_URL}/export?session_id=${session_id}`;
+export async function clearQueryHistory(session_id: string) {
+  await api.delete("/query/history", { params: { session_id } });
+}
+
+export async function fetchReport(session_id: string, signal: AbortSignal) {
+  return (await api.get<{report: string}>("/report", { params: { session_id }, signal })).data;
+}
+
+export function getExportURL(session_id: string) {
+  return `${BASE_URL}/export?session_id=${encodeURIComponent(session_id)}`;
 }
