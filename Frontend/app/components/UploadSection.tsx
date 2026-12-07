@@ -1,188 +1,186 @@
-import { useState, useRef, useCallback, useEffect } from "react";
-import { uploadCSV, analyzeData } from "../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, FileSpreadsheet, Upload } from "lucide-react";
 import { useAnalyst } from "../context/AnalystContext";
+import { readPreview } from "../lib/preview";
+import type { Preview } from "../lib/preview";
+import { PreviewTable } from "./DatasetDetails";
 
-type Status = "idle" | "uploading" | "analyzing" | "done" | "error";
+// Whole-file aggregates for the leading four categories in public/Walmart.csv.
+const sampleViews = {
+  sales: {
+    title: "Total sales by category",
+    rows: [
+      { category: "Chairs", value: 101781.36 },
+      { category: "Phones", value: 98684.39 },
+      { category: "Tables", value: 84754.60 },
+      { category: "Storage", value: 70532.84 },
+    ],
+  },
+  count: {
+    title: "Records by category",
+    rows: [
+      { category: "Binders", value: 471 },
+      { category: "Paper", value: 450 },
+      { category: "Furnishings", value: 304 },
+      { category: "Phones", value: 277 },
+    ],
+  },
+} as const;
 
-export function UploadSection({
-  onDone,
-  preloadFile,
-}: {
-  onDone: () => void;
-  preloadFile?: File | null;
-}) {
-  const { setSessionId, setColumns, setRows, setAnalysisResult } = useAnalyst();
+function SampleChart({ onSample, loading }: { onSample: () => void; loading: boolean }) {
+  const [metric, setMetric] = useState<keyof typeof sampleViews>("sales");
+  const { title, rows } = sampleViews[metric];
+
+  return <aside className="sample-card" aria-label="Interactive sample analysis">
+    <header className="sample-card-top">
+      <span className="sample-icon"><FileSpreadsheet size={20} aria-hidden="true" /></span>
+      <div><p>Walmart.csv</p><span>3,203 rows · 12 columns</span></div>
+    </header>
+    <div className="sample-controls" role="group" aria-label="Chart measure">
+      <button type="button" aria-pressed={metric === "sales"} onClick={() => setMetric("sales")}>Total sales</button>
+      <button type="button" aria-pressed={metric === "count"} onClick={() => setMetric("count")}>Record count</button>
+    </div>
+    <div aria-live="polite" className="sample-result">
+      <h2>{title}</h2>
+      <ul className="sample-bars" role="list" aria-label="Top four categories in the original CSV">
+        {rows.map(({ category, value }) => <li key={category}>
+          <div className="sample-bar-label"><span>{category}</span><span>{value.toLocaleString("en-US", { maximumFractionDigits: 0 })}</span></div>
+          <div className="sample-bar-track" aria-hidden="true"><span style={{ width: `${value / rows[0].value * 100}%` }} /></div>
+        </li>)}
+      </ul>
+    </div>
+    <footer className="sample-card-footer">
+      <p>Top four categories</p>
+      <button type="button" className="sample-action" disabled={loading} onClick={onSample}>
+        {loading ? "Loading sample…" : "Try sample data"}<ArrowUpRight size={16} aria-hidden="true" />
+      </button>
+    </footer>
+  </aside>;
+}
+
+export function UploadSection({ onDone }: { onDone: () => void }) {
+  const { state, start, retry } = useAnalyst();
   const [file, setFile] = useState<File | null>(null);
-  const [status, setStatus] = useState<Status>("idle");
-  const [errorMsg, setErrorMsg] = useState("");
-  const [progress, setProgress] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewStatus, setPreviewStatus] = useState("");
+  const [error, setError] = useState("");
+  const [sampleLoading, setSampleLoading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const selection = useRef(0);
+  const input = useRef<HTMLInputElement>(null);
+  const selectedHeading = useRef<HTMLHeadingElement>(null);
+  const busy = state.phase === "uploading" || state.phase === "analyzing";
+  const canRetry = !!state.upload && !state.analysis && !file && !busy;
 
-  // When a sample dataset is pre-loaded by the parent, inject it into the zone
-  useEffect(() => {
-    if (preloadFile) {
-      setFile(preloadFile);
-      setStatus("idle");
-      setErrorMsg("");
-    }
-  }, [preloadFile]);
-
-  const handleFile = useCallback((f: File) => {
-    if (!f.name.endsWith(".csv")) {
-      setErrorMsg("Only .csv files are supported.");
-      setStatus("error");
+  async function choose(selected: File) {
+    setError("");
+    if (!selected.name.endsWith(".csv") || !selected.size) {
+      setError("Choose a non-empty file with a .csv extension.");
       return;
     }
-    setFile(f);
-    setStatus("idle");
-    setErrorMsg("");
-  }, []);
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setIsDragging(false);
-      const f = e.dataTransfer.files[0];
-      if (f) handleFile(f);
-    },
-    [handleFile]
-  );
-
-  async function handleUploadAndAnalyze() {
-    if (!file) return;
+    const id = ++selection.current;
+    setFile(selected);
+    setPreview(null);
+    setPreviewStatus("Reading original preview…");
     try {
-      setStatus("uploading");
-      setProgress(25);
-      const uploadRes = await uploadCSV(file);
-      setSessionId(uploadRes.session_id);
-      setColumns(uploadRes.columns);
-      setRows(uploadRes.rows);
-
-      setStatus("analyzing");
-      setProgress(60);
-      const analysisRes = await analyzeData(uploadRes.session_id);
-      setAnalysisResult(analysisRes);
-
-      setProgress(100);
-      setStatus("done");
-      setTimeout(() => onDone(), 600);
-    } catch (err: any) {
-      setErrorMsg(err?.response?.data?.detail ?? "Something went wrong. Check that the backend is running.");
-      setStatus("error");
-      setProgress(0);
+      const next = await readPreview(selected);
+      if (selection.current === id) {
+        setPreview(next);
+        setPreviewStatus("");
+      }
+    } catch {
+      if (selection.current === id) setPreviewStatus("This file cannot be previewed. You can still upload it.");
     }
   }
 
-  const isLoading = status === "uploading" || status === "analyzing";
+  async function sample() {
+    const id = ++selection.current;
+    setSampleLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/Walmart.csv");
+      if (!response.ok) throw new Error("Sample unavailable");
+      const data = await response.blob();
+      if (selection.current === id) void choose(new File([data], "Walmart.csv", { type: "text/csv" }));
+    } catch {
+      if (selection.current === id) setError("Could not load the sample. Try again or choose your own CSV.");
+    } finally {
+      setSampleLoading(false);
+    }
+  }
 
-  return (
-    <div className="upload-wrapper">
-      <div className="upload-hero">
-        <h2 className="hero-title">Upload your dataset</h2>
-        <p className="hero-sub">
-          Drop a CSV file and our AI agents will run a full analysis — insights,
-          charts, and a professional report — in seconds.
-        </p>
-      </div>
+  async function submit() {
+    if (file) {
+      const id = selection.current;
+      const selected = file;
+      const selectedPreview = preview;
+      setFile(null);
+      setPreview(null);
+      const outcome = await start(selected, selectedPreview);
+      if (selection.current !== id) return;
+      if (outcome === "ready") onDone();
+      if (outcome === "upload-error") { setFile(selected); setPreview(selectedPreview); }
+    } else if (canRetry && await retry()) onDone();
+  }
 
-      {/* Drop zone */}
-      <div
-        className={`dropzone ${isDragging ? "dragging" : ""} ${file ? "has-file" : ""}`}
-        onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={handleDrop}
-        onClick={() => inputRef.current?.click()}
-      >
-        <input
-          ref={inputRef}
-          id="csv-upload"
-          type="file"
-          accept=".csv"
-          style={{ display: "none" }}
-          onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
-        />
-        {file ? (
-          <div className="file-info">
-            <span className="file-icon">📄</span>
-            <div>
-              <p className="file-name">{file.name}</p>
-              <p className="file-size">{(file.size / 1024).toFixed(1)} KB</p>
-            </div>
-            <button
-              className="remove-file"
-              onClick={(e) => { e.stopPropagation(); setFile(null); setStatus("idle"); }}
-            >
-              ✕
-            </button>
+  useEffect(() => {
+    if (file) selectedHeading.current?.focus();
+  }, [file]);
+
+  const sameFailedUpload = state.error && canRetry;
+  return <div className="upload-workspace">
+    <div className="upload-hero" data-compact={!!file || busy || canRetry}>
+      <div className="upload-hero-copy">
+        <div className="upload-intro">
+          <h1 tabIndex={-1} id="page-heading">{state.upload ? "Open another CSV" : "Make sense of your CSV."}</h1>
+          <p>Check what’s missing, see what changed during cleaning, and explore the data in charts or with a question.</p>
+        </div>
+        <div className="drop-area" data-dragging={dragging}
+          onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+          onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            const selected = event.dataTransfer.files[0];
+            if (selected) void choose(selected);
+          }}>
+          <span className="drop-icon"><Upload aria-hidden="true" size={21} /></span>
+          <div className="upload-input-copy"><strong>Drop a CSV here</strong><p>Or browse your files</p></div>
+          <div className="actions">
+            <input ref={input} type="file" accept=".csv" hidden aria-label="Choose CSV" onChange={(event) => {
+              const selected = event.target.files?.[0];
+              event.target.value = "";
+              if (selected) void choose(selected);
+            }} />
+            <button type="button" className="btn-primary" onClick={() => input.current?.click()}>Choose CSV <ArrowRight size={16} aria-hidden="true" /></button>
           </div>
-        ) : (
-          <div className="dropzone-empty">
-            <div className="drop-icon">☁️</div>
-            <p className="drop-main">Drag & drop your CSV here</p>
-            <p className="drop-sub">or click to browse files</p>
-            <p className="drop-sub">Not more than 10 mb</p>
-          </div>
-        )}
-      </div>
-
-      {/* Progress bar */}
-      {isLoading && (
-        <div className="progress-bar-wrap">
-          <div className="progress-bar" style={{ width: `${progress}%` }} />
-          <span className="progress-label">
-            {status === "uploading" ? "📤 Uploading…" : "🤖 AI agents analyzing…"}
-          </span>
-        </div>
-      )}
-
-      {status === "done" && (
-        <div className="status-success">✅ Analysis complete! Switching to Insights…</div>
-      )}
-
-      {status === "error" && (
-        <div className="status-error">⚠️ {errorMsg}</div>
-      )}
-
-      <button
-        id="upload-analyze-btn"
-        className={`btn-primary ${isLoading ? "loading" : ""}`}
-        onClick={handleUploadAndAnalyze}
-        disabled={!file || isLoading}
-      >
-        {status === "uploading"
-          ? "Backend Restarting This may take time"
-          : status === "analyzing"
-          ? "Analyzing with AI…"
-          : "Upload & Analyze ✨"}
-      </button>
-
-      <div className="pipeline-steps">
-        <div className={`step ${progress >= 25 ? "active" : ""}`}>
-          <span className="step-icon">📤</span>
-          <span>Upload</span>
-        </div>
-        <div className="step-arrow">→</div>
-        <div className={`step ${progress >= 60 ? "active" : ""}`}>
-          <span className="step-icon">🧹</span>
-          <span>Clean</span>
-        </div>
-        <div className="step-arrow">→</div>
-        <div className={`step ${progress >= 75 ? "active" : ""}`}>
-          <span className="step-icon">📊</span>
-          <span>EDA</span>
-        </div>
-        <div className="step-arrow">→</div>
-        <div className={`step ${progress >= 90 ? "active" : ""}`}>
-          <span className="step-icon">💡</span>
-          <span>Insights</span>
-        </div>
-        <div className="step-arrow">→</div>
-        <div className={`step ${progress >= 100 ? "active" : ""}`}>
-          <span className="step-icon">📄</span>
-          <span>Report</span>
         </div>
       </div>
+      {!file && !busy && !canRetry && <SampleChart onSample={() => void sample()} loading={sampleLoading} />}
     </div>
-  );
+    {!state.upload && !file && !busy && <section className="workflow-note" aria-labelledby="workflow-heading">
+      <h2 id="workflow-heading">What happens after upload</h2>
+      <p>Preview the original rows before you run the analysis. Analyst AI cleans a working copy, then lets you inspect the changes and download the result.</p>
+    </section>}
+    <div className="upload-details stack">
+      {file && <div className="stack upload-file-panel">
+        <div className="selection">
+          <FileSpreadsheet aria-hidden="true" />
+          <div><h2 ref={selectedHeading} tabIndex={-1}>{file.name}</h2><p className="muted">{Math.ceil(file.size / 1024).toLocaleString()} KB</p></div>
+          <button className="btn-secondary" onClick={() => { selection.current++; setFile(null); setPreview(null); setPreviewStatus(""); }}>Remove</button>
+        </div>
+        {previewStatus && <p role="status" className="muted">{previewStatus}</p>}
+        {preview && <PreviewTable key={selection.current} preview={preview} />}
+        <button className="btn-primary self-start" disabled={previewStatus.startsWith("Reading")} onClick={submit}>Analyze dataset <ArrowRight size={16} aria-hidden="true" /></button>
+      </div>}
+      {busy && <div className="upload-file-panel stack">
+        <p role="status" className="upload-progress-label"><ArrowDownToLine size={18} aria-hidden="true" />{state.phase === "uploading" ? "Uploading your CSV" : "Analyzing your dataset"} · {state.name}</p>
+        {state.phase === "uploading" && state.progress !== null
+          ? <progress aria-label="CSV upload progress" value={state.progress} max={100} />
+          : <progress aria-label={state.phase === "uploading" ? "Uploading" : "Analyzing"} />}
+      </div>}
+      {(error || state.error) && <p role="alert" className="notice error">{error || state.error}</p>}
+      {sameFailedUpload && <button className="btn-primary self-start" onClick={submit}>Retry analysis</button>}
+    </div>
+  </div>;
 }

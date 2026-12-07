@@ -1,7 +1,10 @@
+import { useEffect, useRef } from "react";
+import { Link, useSearchParams } from "react-router";
+import { ChartNoAxesCombined, ChevronRight, Download, FileChartColumn, FileSpreadsheet, LayoutDashboard, MessageSquare, ShieldCheck, Upload } from "lucide-react";
 import type { Route } from "./+types/home";
-import { useState, useCallback } from "react";
 import { UploadSection } from "../components/UploadSection";
 import { InsightsSection } from "../components/InsightsSection";
+import { DataQuality } from "../components/DatasetDetails";
 import { ChartsSection } from "../components/ChartsSection";
 import { QuerySection } from "../components/QuerySection";
 import { ReportSection } from "../components/ReportSection";
@@ -9,212 +12,102 @@ import { useAnalyst } from "../context/AnalystContext";
 import { getExportURL } from "../lib/api";
 
 export function meta({}: Route.MetaArgs) {
-  return [
-    { title: "Analyst AI — Data Intelligence Platform" },
-    { name: "description", content: "AI-powered CSV analysis with LangGraph multi-agent pipeline" },
-  ];
+  return [{ title: "Analyst AI · Dataset workspace" },
+    { name: "description", content: "Explore a CSV, review data quality, and understand the findings." }];
 }
 
-type Tab = "upload" | "insights" | "charts" | "query" | "report";
+const sections = {
+  overview: { label: "Overview", icon: LayoutDashboard },
+  explore: { label: "Explore", icon: ChartNoAxesCombined },
+  quality: { label: "Data quality", icon: ShieldCheck },
+  ask: { label: "Ask", icon: MessageSquare },
+  report: { label: "Report", icon: FileChartColumn },
+  upload: { label: "Open another CSV", icon: Upload },
+} as const;
+type Section = keyof typeof sections;
 
-const TABS: { id: Tab; icon: string; label: string }[] = [
-  { id: "upload",   icon: "📁", label: "Upload"   },
-  { id: "insights", icon: "💡", label: "Insights" },
-  { id: "charts",   icon: "📊", label: "Charts"   },
-  { id: "query",    icon: "💬", label: "Chat"     },
-  { id: "report",   icon: "📄", label: "Report"   },
-];
-
-const SAMPLE_DATASETS = [
-  { name: "Walmart Sales", file: "Walmart.csv", icon: "🛒", description: "Retail sales dataset" },
-];
+function sectionId(value: string | null): Section {
+  return value && Object.hasOwn(sections, value) ? value as Section : "overview";
+}
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<Tab>("upload");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [samplesOpen, setSamplesOpen] = useState(false);
-  const [preloadFile, setPreloadFile] = useState<File | null>(null);
-  const [loadingSample, setLoadingSample] = useState<string | null>(null);
-  const { sessionId, insights, charts, downloadAvailable } = useAnalyst();
+  const [params, setParams] = useSearchParams();
+  const { state } = useAnalyst();
+  const session = state.upload?.session_id;
+  const requested = params.get("section");
+  const section = session ? sectionId(requested) : "upload";
+  const requestedView = params.get("view");
+  const view = requestedView === "columns" || requestedView === "preview" ? requestedView : "charts";
+  const locationKey = params.toString();
+  const locationRef = useRef(locationKey);
+  locationRef.current = locationKey;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previous = useRef("");
+  const current = `${section}/${section === "explore" ? view : ""}`;
+  const noSessionMessage = !session && requested && requested !== "upload";
+  const dimensions = state.analysis?.shape ?? (state.upload ? { rows: state.upload.rows, cols: state.upload.columns.length } : null);
 
-  const loadSample = useCallback(async (filename: string) => {
-    setLoadingSample(filename);
-    try {
-      const res = await fetch(`/${filename}`);
-      const blob = await res.blob();
-      const file = new File([blob], filename, { type: "text/csv" });
-      setPreloadFile(file);
-      setActiveTab("upload");
-      setSidebarOpen(false);
-    } catch {
-      alert("Could not load sample dataset. Please try again.");
-    } finally {
-      setLoadingSample(null);
+  useEffect(() => {
+    if (previous.current && previous.current !== current) {
+      (heading.current ?? document.getElementById("page-heading"))?.focus();
     }
-  }, []);
+    previous.current = current;
+  }, [current]);
 
-  function handleTabChange(tab: Tab) {
-    setActiveTab(tab);
-    setSidebarOpen(false); // close sidebar on mobile after nav
-  }
+  const home = session ? "?section=overview" : "/";
+  const exportReady = session && (state.analysis || state.changed);
 
-  return (
-    <div className="app-shell">
-      {/* Sidebar overlay (mobile) */}
-      <div
-        className={`sidebar-overlay ${sidebarOpen ? "" : "hidden"}`}
-        onClick={() => setSidebarOpen(false)}
-        aria-hidden="true"
-      />
-
-      {/* Sidebar */}
-      <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
-        <div className="sidebar-brand">
-          <span className="brand-logo">🧠</span>
-          <span className="brand-name">Analyst AI</span>
-        </div>
-
-        <nav className="sidebar-nav">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              id={`tab-${tab.id}`}
-              className={`nav-item ${activeTab === tab.id ? "active" : ""}`}
-              onClick={() => handleTabChange(tab.id)}
-            >
-              <span className="nav-icon">{tab.icon}</span>
-              <span className="nav-label">{tab.label}</span>
-              {tab.id === "insights" && insights.length > 0 && (
-                <span className="nav-count">{insights.length}</span>
-              )}
-              {tab.id === "charts" && charts.length > 0 && (
-                <span className="nav-count">{charts.length}</span>
-              )}
-            </button>
-          ))}
-        </nav>
-
-        {/* Sample Datasets Section */}
-        <div className="sidebar-samples">
-          <button
-            id="sidebar-samples-toggle"
-            className="samples-toggle"
-            onClick={() => setSamplesOpen((o) => !o)}
-            aria-expanded={samplesOpen}
-          >
-            <span className="nav-icon">🗂️</span>
-            <span className="nav-label">Sample Datasets</span>
-            <span className={`samples-chevron ${samplesOpen ? "open" : ""}`}>›</span>
-          </button>
-
-          {samplesOpen && (
-            <div className="samples-list">
-              {SAMPLE_DATASETS.map((ds) => (
-                <button
-                  key={ds.file}
-                  id={`sample-${ds.file}`}
-                  className="sample-item"
-                  onClick={() => loadSample(ds.file)}
-                  disabled={loadingSample === ds.file}
-                  title={ds.description}
-                >
-                  <span className="sample-icon">{ds.icon}</span>
-                  <div className="sample-meta">
-                    <span className="sample-name">{ds.name}</span>
-                    <span className="sample-desc">{ds.description}</span>
-                  </div>
-                  {loadingSample === ds.file ? (
-                    <span className="sample-loading">⏳</span>
-                  ) : (
-                    <span className="sample-arrow">↑</span>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="sidebar-footer">
-          {downloadAvailable && sessionId && (
-            <a
-              href={getExportURL(sessionId)}
-              className="sidebar-download-btn"
-              download="cleaned_data.csv"
-              title="Download the processed dataset"
-            >
-              <span className="nav-icon">📥</span>
-              <span className="nav-label">Download Cleaned CSV</span>
-            </a>
-          )}
-          <div className={`session-indicator ${sessionId ? "connected" : "disconnected"}`}>
-            <span className="session-dot" />
-            {sessionId ? "Session active" : "No session"}
-          </div>
-          <p className="sidebar-tagline">Powered by LangGraph + Groq</p>
-        </div>
-      </aside>
-
-      {/* Main content */}
-      <main className="main-content">
-        {/* Top bar */}
-        <header className="topbar">
-          {/* Hamburger — visible only on mobile via CSS */}
-          <button
-            className="hamburger-btn"
-            aria-label="Open menu"
-            onClick={() => setSidebarOpen((o) => !o)}
-          >
-            ☰
-          </button>
-
-          <div className="topbar-title">
-            {TABS.find((t) => t.id === activeTab)?.icon}{" "}
-            {TABS.find((t) => t.id === activeTab)?.label}
-          </div>
-          {sessionId && (
-            <div className="topbar-session">
-              Session: <code>{sessionId}</code>
-            </div>
-          )}
-        </header>
-
-        {/* Panels */}
-        <div className="panel">
-          {activeTab === "upload" && (
-            <UploadSection
-              onDone={() => setActiveTab("insights")}
-              preloadFile={preloadFile}
-            />
-          )}
-          {activeTab === "insights" && <InsightsSection />}
-          {activeTab === "charts"   && <ChartsSection />}
-          {activeTab === "query"    && <QuerySection />}
-          {activeTab === "report"   && <ReportSection />}
-        </div>
-      </main>
-
-      {/* Bottom nav — visible only on mobile via CSS */}
-      <nav className="bottom-nav" aria-label="Mobile navigation">
-        <div className="bottom-nav-inner">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              className={`bottom-nav-item ${activeTab === tab.id ? "active" : ""}`}
-              onClick={() => handleTabChange(tab.id)}
-              aria-label={tab.label}
-            >
-              <span className="bn-icon">{tab.icon}</span>
-              <span>{tab.label}</span>
-              {tab.id === "insights" && insights.length > 0 && (
-                <span className="bn-count">{insights.length}</span>
-              )}
-              {tab.id === "charts" && charts.length > 0 && (
-                <span className="bn-count">{charts.length}</span>
-              )}
-            </button>
-          ))}
-        </div>
+  return <div className="workspace" data-workspace={session ? "dataset" : "start"}>
+    <a className="skip-link" href="#main-content">Skip to content</a>
+    {session && <aside className="workspace-sidebar">
+      <Link to={home} className="wordmark"><span className="brand-mark"><ChartNoAxesCombined size={20} aria-hidden="true" /></span>Analyst AI</Link>
+      <div className="sidebar-dataset"><FileSpreadsheet size={16} aria-hidden="true" /><span>{state.name}</span></div>
+      <nav className="desktop-nav" aria-label="Dataset sections">
+        {Object.entries(sections).map(([id, { label, icon: Icon }]) => <Link key={id} to={`?section=${id}`} aria-current={section === id ? "page" : undefined}>
+          <Icon size={18} aria-hidden="true" />{label}
+        </Link>)}
       </nav>
-    </div>
-  );
+    </aside>}
+    <header className="workspace-header">
+      <div className="workspace-bar">
+        <Link to={home} className="wordmark"><span className="brand-mark"><ChartNoAxesCombined size={20} aria-hidden="true" /></span>Analyst AI</Link>
+        {session && <div className="breadcrumb"><span>Dataset workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>{sections[section].label}</strong></div>}
+        {exportReady && <a href={getExportURL(session)} download className="btn-secondary dataset-download"><Download size={16} aria-hidden="true" /> Download current CSV</a>}
+      </div>
+      {session && <div className="workspace-nav">
+        <label className="mobile-nav field-label">Dataset section
+          <select className="field-control" value={section} onChange={(event) => setParams({ section: event.target.value })}>
+            {Object.entries(sections).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+      </div>}
+    </header>
+    <main id="main-content" tabIndex={-1} className="workspace-main">
+      {noSessionMessage && <p className="notice">{state.phase === "uploading" ? "Opening your new dataset…" : "Open a CSV to use this section."}</p>}
+      <div hidden={section !== "upload" && state.phase !== "uploading"}>
+        <UploadSection onDone={() => { if (locationRef.current === locationKey) setParams({ section: "overview" }, { replace: !session }); }} />
+      </div>
+      {session && section !== "upload" && <>
+        <header className={section === "overview" ? "dataset-heading overview-header" : "dataset-heading stack"}>
+          <div className="dataset-heading-copy stack">
+            {section === "overview" ? <p className="overview-label"><FileSpreadsheet size={15} aria-hidden="true" /> Dataset overview</p> :
+              <p className="muted dataset-filename">{state.name}</p>}
+            <h1 ref={heading} id="page-heading" tabIndex={-1}>{section === "overview" ? state.name : sections[section].label}</h1>
+            {dimensions && <p className="muted dataset-meta">{state.analysis?.shape ? "Analyzed after cleaning" : "Original upload"}
+              {section !== "overview" && ` · ${dimensions.rows.toLocaleString()} rows · ${dimensions.cols.toLocaleString()} columns`}</p>}
+          </div>
+          {section === "overview" && dimensions && <dl className="dataset-metrics">
+            <div><dt>Rows</dt><dd>{dimensions.rows.toLocaleString()}</dd></div>
+            <div><dt>Columns</dt><dd>{dimensions.cols.toLocaleString()}</dd></div>
+          </dl>}
+        </header>
+        {state.changed && <p className="notice working-copy-note">The working copy has been edited. Charts and report describe the analyzed upload. Download the current CSV and open it as a new dataset to analyze the edits.</p>}
+        {section === "overview" && <InsightsSection />}
+        {section === "explore" && <ChartsSection view={view} />}
+        {section === "quality" && <DataQuality />}
+      </>}
+      {session && <div hidden={section !== "ask"}><QuerySection key={session} active={section === "ask"} /></div>}
+      {session && <div hidden={section !== "report"}><ReportSection key={`${session}/${state.run}`} active={section === "report"} /></div>}
+    </main>
+  </div>;
 }

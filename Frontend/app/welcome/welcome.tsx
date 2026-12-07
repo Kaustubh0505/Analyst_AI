@@ -43,34 +43,36 @@ export function Welcome() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
-      <div className="bg-white shadow-xl text-black rounded-2xl p-6 w-full max-w-lg space-y-5">
+    <div className="min-h-screen bg-canvas flex items-center justify-center p-4 sm:p-6">
+      <div className="surface-panel p-5 sm:p-7 w-full max-w-lg space-y-5">
 
         {/* Title */}
-        <h1 className="text-2xl font-bold text-center">
+        <h1 className="section-heading text-center">
           AI Query Tool 🚀
         </h1>
 
         {/* Query Input */}
         <input
           type="text"
+          aria-label="Query"
           placeholder="Type your query..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="w-full border p-3 rounded-lg outline-none focus:ring-2 text-black focus:ring-blue-400"
+          className="field-control w-full p-3 text-sm"
         />
 
         {/* File Upload */}
         <div className="flex flex-col gap-2">
-          <label className="text-sm text-black font-medium">Upload CSV (optional)</label>
+          <label htmlFor="welcome-file" className="text-sm text-secondary font-medium">Upload CSV (optional)</label>
           <input
+            id="welcome-file"
             type="file"
             accept=".csv"
             onChange={handleFileChange}
-            className="w-full"
+            className="w-full text-sm text-secondary"
           />
           {file && (
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-muted">
               Selected: {file.name}
             </p>
           )}
@@ -79,16 +81,17 @@ export function Welcome() {
         {/* Submit Button */}
         <button
           onClick={handleSubmit}
-          className="w-full text-black  bg-blue-500  py-2 rounded-lg hover:bg-blue-600 transition"
+          disabled={loading}
+          className="btn-primary w-full py-2.5 text-sm"
         >
           {loading ? "Processing..." : "Submit"}
         </button>
 
         {/* Response Section */}
         {response && (
-          <div className="bg-gray-50 p-4 rounded-lg border">
+          <div className="rounded-lg border border-subtle bg-soft p-4">
             <h2 className="font-semibold mb-2">Response:</h2>
-            <p className="text-gray-800 whitespace-pre-wrap">{response}</p>
+            <p className="text-secondary whitespace-pre-wrap text-sm">{response}</p>
           </div>
         )}
       </div>
