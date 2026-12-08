@@ -1,5 +1,7 @@
 import json
 import re
+import itertools
+import pandas as pd
 from state.analyst_state import AnalystState
 from utils.llm_client import invoke_llm
 
@@ -54,7 +56,7 @@ Return ONLY a valid JSON array of objects. No intro, no markdown blocks, no code
 
 ### GUARDRAILS
 - Use ONLY exact column names from the context.
-- Maximum 6 high-quality suggestions.
+- Suggest up to 7 high-quality suggestions.
 - Do NOT provide an intro or outro.
 """
 
@@ -67,7 +69,7 @@ Return ONLY a valid JSON array of objects. No intro, no markdown blocks, no code
         # Debug (optional)
         # print("RAW RESPONSE:\n", response)
     except Exception as e:
-        return {"charts": [], "error": str(e)}
+        response = "[]"
 
     # -------------------------------
     # Extract JSON safely
@@ -88,72 +90,50 @@ Return ONLY a valid JSON array of objects. No intro, no markdown blocks, no code
         else:
             charts = []
 
-    # -------------------------------
-    # Validation
-    # -------------------------------
-    valid_types = {"bar", "line", "scatter", "histogram", "pie", "heatmap"}
-    actual_columns = eda_results.get("columns", [])
 
-    # Case-insensitive mapping
-    col_map = {c.lower(): c for c in actual_columns}
+    df = state["cleaned_data"]
+    def identifier(name):
+        return bool(re.search(r"(^|_)(id|code|zip|postal|index|number)(_|$)", str(name), re.I))
 
-    validated_charts = []
-    seen = set()
-
-    for chart in charts:
+    numeric = [c for c in df.select_dtypes(include="number").columns
+               if not identifier(c) and df[c].nunique(dropna=True) > 1]
+    categories = [c for c in df.columns if not identifier(c) and
+                  not pd.api.types.is_numeric_dtype(df[c]) and
+                  not pd.api.types.is_datetime64_any_dtype(df[c]) and
+                  1 < df[c].nunique(dropna=True) <= 30]
+    dates = [c for c in df.columns if pd.api.types.is_datetime64_any_dtype(df[c])
+             and df[c].nunique(dropna=True) > 1]
+    candidates = []
+    for chart in charts if isinstance(charts, list) else []:
         if not isinstance(chart, dict):
             continue
-
-        ctype = chart.get("type", "").lower()
-
-        if ctype not in valid_types:
+        kind, x, y = chart.get("type"), chart.get("x"), chart.get("y")
+        if not isinstance(x, str) or (y is not None and not isinstance(y, str)):
             continue
-
-        x = chart.get("x")
-        y = chart.get("y")
-
-        # Normalize x
-        if isinstance(x, list) and x:
-            x = x[0]
-
-        if not isinstance(x, str) or x.lower() not in col_map:
-            continue
-
-        x = col_map[x.lower()]
-
-        # Normalize y
-        if isinstance(y, list) and y:
-            y = y[0]
-
-        if isinstance(y, str) and y.lower() in col_map:
-            y = col_map[y.lower()]
-        else:
-            y = None
-
-        # Chart-specific validation
-        if ctype in ["bar", "line", "scatter"]:
-            if not y:
-                continue
-
-        if ctype == "heatmap":
-            # Allow heatmap without x/y (UI can handle correlation matrix)
-            x, y = None, None
-
-        if ctype in ["histogram", "pie"]:
-            # y optional
-            pass
-
-        # Avoid duplicates
-        key = (ctype, x, y)
-        if key in seen:
-            continue
-        seen.add(key)
-
-        validated_charts.append({
-            "type": ctype,
-            "x": x,
-            "y": y,
-            "title": chart.get("title", f"{ctype.title()} Chart")
-        })
-
-    return {"charts": validated_charts}
+        if kind == "pie":
+            kind, y = "bar", None
+        if ((kind == "histogram" and x in numeric) or
+            (kind == "bar" and x in categories and (y is None or y in numeric)) or
+            (kind == "scatter" and x in numeric and y in numeric and x != y) or
+            (kind == "line" and x in dates and y in numeric)):
+            candidates.append((kind, x, y))
+    candidates += [("bar", c, None) for c in categories]
+    candidates += [("histogram", c, None) for c in numeric]
+    candidates += [("line", d, n) for d in dates for n in numeric]
+    candidates += [("scatter", a, b) for a, b in itertools.combinations(numeric, 2)]
+    candidates += [("bar", c, n) for c in categories for n in numeric]
+    unique = []
+    seen = set()
+    for kind, x, y in candidates:
+        key = (kind, *sorted((x, y))) if kind == "scatter" else (kind, x, y)
+        if key not in seen:
+            seen.add(key)
+            unique.append((kind, x, y))
+    selected = []
+    for kind in ("line", "bar", "histogram", "scatter"):
+        candidate = next((c for c in unique if c[0] == kind), None)
+        if candidate:
+            selected.append(candidate)
+    selected += [c for c in unique if c not in selected]
+    return {"charts": [{"type": kind, "x": x, "y": y,
+                        "title": f"{kind.title()} of {x}"} for kind, x, y in selected[:7]]}
