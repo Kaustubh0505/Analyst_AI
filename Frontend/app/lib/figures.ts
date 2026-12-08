@@ -22,6 +22,7 @@ export interface Analysis {
   insights: string[];
   insightError: boolean;
   figures: Figure[];
+  matrix: Figure | null;
 }
 
 const object = (value: unknown): Record<string, unknown> =>
@@ -171,19 +172,19 @@ export function normalizeAnalysis(value: unknown): Analysis {
   const raw = [...strings(payload.insights), ...strings(payload.grouped_insights)].map((item) => item.trim());
   const figures = Array.isArray(payload.aggregated_charts) ? payload.aggregated_charts.map(adapt).filter((figure): figure is Figure => figure !== null) : [];
   const matrix = correlation(eda.correlation);
-  if (matrix) figures.push(matrix);
+
   if (!("eda_summary" in payload || "insights" in payload || "aggregated_charts" in payload)) throw new Error("Invalid analysis response");
   return {
     shape: finite(shape.rows) && finite(shape.cols) && shape.rows >= 0 && shape.cols >= 0
       ? { rows: shape.rows, cols: shape.cols } : null,
-    columns: strings(eda.columns), figures,
+    columns: strings(eda.columns), figures: figures.filter((figure) => figure.kind !== "table" && figure.kind !== "matrix"), matrix,
     insights: [...new Set(raw.filter((item) => item && !/^LLM Error:/i.test(item)))],
     insightError: raw.some((item) => /^LLM Error:/i.test(item)),
   };
 }
 
 export function leadFigure(figures: Figure[]) {
-  for (const kind of ["line", "bar", "histogram", "scatter", "matrix", "table"]) {
+  for (const kind of ["line", "bar", "histogram", "scatter"]) {
     const figure = figures.find((item) => item.kind === kind && (item.kind !== "table" || item.source.length));
     if (figure) return figure;
   }
