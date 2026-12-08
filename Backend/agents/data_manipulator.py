@@ -150,10 +150,13 @@ def data_manipulator(state: AnalystState) -> dict:
 
     prompt = (
         "Convert the user's instruction into a JSON transformation plan. Return only a JSON object, never code. "
-        "For multiple changes, use {\"steps\":[plan1,plan2]} in the requested order, with at most five steps. "
-        "Supported actions: drop_columns {columns:[...]}, filter_rows {filters:[{column,operator,value}]}, "
-        "rename_columns {mapping:{old_name:new_name}}, fill_nulls {column,strategy}, drop_duplicates, "
-        "sort_rows {columns:[...],ascending:boolean}, group_rows {group_by:[...],aggregation,column}. "
+        'Every transformation object must have a string "action" field and its arguments as sibling fields. '
+        'Example for one transformation: {"action":"filter_rows","filters":[{"column":"region","operator":"eq","value":"East"}]}. '
+        'For multiple changes, return {"steps":[plan1,plan2]} in order, with at most five transformation objects. '
+        "Supported actions and argument fields: drop_columns (columns), filter_rows (filters), "
+        "rename_columns (mapping), fill_nulls (column, strategy), drop_duplicates (no arguments), "
+        "sort_rows (columns, ascending), group_rows (group_by, aggregation, column). "
+        "Use arrays for columns and group_by, an old-to-new name object for mapping, and a boolean for ascending. "
         "For filters, combine conditions with AND and use operators eq, ne, gt, gte, lt, lte, in, contains. "
         "For fill_nulls, strategies are mean, median, mode, zero. For group_rows, aggregation is count, sum, mean, median, min, or max; column is needed except for count. "
         "Use only exact available column names. If the action is unsupported, return {\"action\":\"unsupported\"}.\n"

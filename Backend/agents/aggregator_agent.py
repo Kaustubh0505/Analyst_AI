@@ -27,7 +27,8 @@ You are a Lead Data Analyst. Your task is to identify the most commercially sign
 {json.dumps(eda_results, indent=2, default=str)}
 
 ### TASK
-Identify 3-5 column combinations for grouping that would reveal high-value trends (e.g., 'Category' vs 'Revenue', or 'Region' vs 'Customer_Count').
+Suggest up to 5 useful aggregations. Use one grouping column and, for sum or mean, one numeric target column.
+Use exact column names. Both column fields must be strings, never arrays. For count, the target can be omitted.
 
 ### OUTPUT FORMAT (JSON ONLY)
 [
@@ -47,27 +48,33 @@ Identify 3-5 column combinations for grouping that would reveal high-value trend
         match = re.search(r"\[.*\]", discovery_res, re.DOTALL)
         if match:
             grouping_plans = json.loads(match.group())
+            numeric_columns = df.select_dtypes(include="number").columns
             for plan in grouping_plans:
+                if not isinstance(plan, dict):
+                    continue
                 g_col = plan.get("group_by")
                 t_col = plan.get("target")
                 agg_func = plan.get("agg", "count")
-                
-                if g_col in df.columns and (t_col in df.columns or agg_func == "count"):
-                    # Perform aggregation
-                    if agg_func == "count":
-                        agg_df = df.groupby(g_col).size().reset_index(name="count")
-                    else:
-                        agg_df = df.groupby(g_col).agg({t_col: agg_func}).reset_index()
-                    
-                    # Sort and take top 10
-                    agg_df = agg_df.sort_values(by=agg_df.columns[1], ascending=False).head(10)
-                    
-                    # Generate a natural language insight based on the result
-                    peak_val = agg_df.iloc[0, 0]
-                    peak_num = agg_df.iloc[0, 1]
-                    discovery_findings.append(
-                        f"**{g_col.title()} Analysis**: '{peak_val}' leads with {peak_num} ({agg_func}). {plan.get('reason')}"
-                    )
+                if not isinstance(g_col, str) or g_col not in df.columns:
+                    continue
+                if agg_func not in ("count", "sum", "mean"):
+                    continue
+                if agg_func != "count" and (
+                    not isinstance(t_col, str) or t_col not in numeric_columns
+                ):
+                    continue
+
+                groups = df.groupby(g_col)
+                totals = groups.size() if agg_func == "count" else groups[t_col].agg(agg_func).dropna()
+                if totals.empty:
+                    continue
+
+                leader = totals.idxmax()
+                discovery_findings.append(
+                    f"**{g_col.title()} Analysis**: '{leader}' leads with {totals.loc[leader]} ({agg_func}). "
+                    f"{plan.get('reason', '')}"
+                )
+
     except Exception as e:
         print(f"Discovery phase failed: {e}")
 

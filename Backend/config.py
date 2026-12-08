@@ -14,5 +14,6 @@ GROQ_API_KEYS = {
     7: os.getenv("GROQ_API_KEY7", ""),
 }
 
-# Fallback/Default key
+# Default for agents without a dedicated key.
 GROQ_API_KEY = GROQ_API_KEYS[1] or os.getenv("GROQ_API_KEY", "")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "").strip() or "openai/gpt-oss-120b"
