@@ -18,6 +18,7 @@ export function meta({}: Route.MetaArgs) {
 
 const sections = {
   overview: { label: "Overview", icon: LayoutDashboard },
+  charts: { label: "Charts", icon: ChartNoAxesCombined },
   explore: { label: "Explore", icon: ChartNoAxesCombined },
   quality: { label: "Data quality", icon: ShieldCheck },
   ask: { label: "Ask", icon: MessageSquare },
@@ -35,9 +36,9 @@ export default function Home() {
   const { state } = useAnalyst();
   const session = state.upload?.session_id;
   const requested = params.get("section");
-  const section = session ? sectionId(requested) : "upload";
+  const section = session ? (requested === "explore" && params.get("view") === "charts" ? "charts" : sectionId(requested)) : "upload";
   const requestedView = params.get("view");
-  const view = requestedView === "columns" || requestedView === "preview" ? requestedView : "charts";
+  const view = requestedView === "columns" || requestedView === "preview" ? requestedView : "columns";
   const locationKey = params.toString();
   const locationRef = useRef(locationKey);
   locationRef.current = locationKey;
@@ -46,6 +47,10 @@ export default function Home() {
   const current = `${section}/${section === "explore" ? view : ""}`;
   const noSessionMessage = !session && requested && requested !== "upload";
   const dimensions = state.analysis?.shape ?? (state.upload ? { rows: state.upload.rows, cols: state.upload.columns.length } : null);
+
+  useEffect(() => {
+    if (session && requested === "explore" && requestedView === "charts") setParams({ section: "charts" }, { replace: true });
+  }, [session, requested, requestedView, setParams]);
 
   useEffect(() => {
     if (previous.current && previous.current !== current) {
@@ -103,6 +108,7 @@ export default function Home() {
         </header>
         {state.changed && <p className="notice working-copy-note">The working copy has been edited. Charts and report describe the analyzed upload. Download the current CSV and open it as a new dataset to analyze the edits.</p>}
         {section === "overview" && <InsightsSection />}
+        {section === "charts" && <ChartsSection view="charts" />}
         {section === "explore" && <ChartsSection view={view} />}
         {section === "quality" && <DataQuality />}
       </>}

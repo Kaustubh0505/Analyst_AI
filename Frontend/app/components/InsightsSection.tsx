@@ -29,7 +29,7 @@ export function InsightsSection() {
       <aside className="overview-side stack">
         <CleaningSummary compact />
         <div className="overview-destinations">
-          <Link to="?section=explore"><ChartNoAxesColumnIncreasing size={18} aria-hidden="true" /><span>Explore charts</span><ArrowUpRight size={15} aria-hidden="true" /></Link>
+          <Link to="?section=charts"><ChartNoAxesColumnIncreasing size={18} aria-hidden="true" /><span>View all charts</span><ArrowUpRight size={15} aria-hidden="true" /></Link>
           <Link to="?section=ask"><MessageSquare size={18} aria-hidden="true" /><span>Ask a question</span><ArrowUpRight size={15} aria-hidden="true" /></Link>
         </div>
       </aside>
