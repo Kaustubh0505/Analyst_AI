@@ -1,10 +1,14 @@
-export function downloadText(text: string, name: string, type = "text/plain") {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+export function downloadBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadText(text: string, name: string, type = "text/plain") {
+  downloadBlob(new Blob([text], { type }), name);
 }
 
 export function downloadRows(rows: Record<string, unknown>[], name: string) {

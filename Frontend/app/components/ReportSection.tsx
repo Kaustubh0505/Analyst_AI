@@ -6,6 +6,7 @@ import { downloadText } from "../lib/download";
 import { leadFigure } from "../lib/figures";
 import { renderMarkdown } from "../lib/renderMarkdown";
 import { Figure } from "./Figure";
+import { LoadingIcon, LoadingStatus } from "./LoadingIndicator";
 
 function reportSections(text: string) {
   const sections: { title?: string; body: string[] }[] = [{ body: [] }];
@@ -25,6 +26,7 @@ export function ReportSection({ active }: { active: boolean }) {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [feedback, setFeedback] = useState("");
+  const [sharing, setSharing] = useState<"share" | "copy" | null>(null);
   const session = state.upload!.session_id;
   const ready = state.phase === "ready";
 
@@ -44,7 +46,9 @@ export function ReportSection({ active }: { active: boolean }) {
   }, [active, ready, session, attempt, report]);
 
   async function share(copyOnly = false) {
+    if (sharing) return;
     setFeedback("");
+    setSharing(copyOnly ? "copy" : "share");
     try {
       if (!copyOnly && navigator.share) await navigator.share({ title: `Analyst AI report · ${state.name}`, text: report });
       else {
@@ -53,21 +57,28 @@ export function ReportSection({ active }: { active: boolean }) {
       }
     } catch (failure) {
       if (!(failure instanceof DOMException && failure.name === "AbortError")) setFeedback("Could not share or copy this report. You can download the text instead.");
+    } finally {
+      setSharing(null);
     }
   }
 
-  if (!state.analysis || state.phase === "analyzing") return <p role="status" className="muted">The report is available after analysis finishes.</p>;
+  if (state.phase === "analyzing") return null;
+  if (!state.analysis) return <p className="muted">The report is available after analysis finishes.</p>;
   if (error) return <div className="stack"><p className="notice error" role="alert">{error}</p>
     <button className="btn-secondary self-start" onClick={() => setAttempt(attempt + 1)}>Retry report</button></div>;
-  if (!report) return <p role="status" className="muted">Loading report…</p>;
+  if (!report) return <LoadingStatus label="Loading report…" />;
 
   const figure = leadFigure(state.analysis.figures);
   return <div className="stack page-stack">
     <div className="actions report-tools">
       <button className="btn-primary" onClick={() => downloadText(report, "analyst_report.txt")}><Download size={16} aria-hidden="true" /> Download report text</button>
       <button className="btn-secondary" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print</button>
-      <button className="btn-secondary" onClick={() => void share()}><Share2 size={16} aria-hidden="true" /> Share</button>
-      <button className="btn-secondary" onClick={() => void share(true)}><Clipboard size={16} aria-hidden="true" /> Copy text</button>
+      <button className="btn-secondary" disabled={sharing !== null} onClick={() => void share()}>
+        {sharing === "share" ? <><LoadingIcon /> Sharing…</> : <><Share2 size={16} aria-hidden="true" /> Share</>}
+      </button>
+      <button className="btn-secondary" disabled={sharing !== null} onClick={() => void share(true)}>
+        {sharing === "copy" ? <><LoadingIcon /> Copying…</> : <><Clipboard size={16} aria-hidden="true" /> Copy text</>}
+      </button>
     </div>
     {feedback && <p role="status">{feedback}</p>}
     <article className="report-document stack">

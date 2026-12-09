@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, FileSpreadsheet, Upload } from "lucide-react";
+import { ArrowRight, ArrowUpRight, FileSpreadsheet, Upload } from "lucide-react";
 import { useAnalyst } from "../context/AnalystContext";
 import { readPreview } from "../lib/preview";
 import type { Preview } from "../lib/preview";
 import { PreviewTable } from "./DatasetDetails";
+import { LoadingIcon, LoadingStatus } from "./LoadingIndicator";
 
 // Whole-file aggregates for the leading four categories in public/Walmart.csv.
 const sampleViews = {
@@ -33,8 +34,9 @@ function SampleChart({ onSample, loading }: { onSample: () => void; loading: boo
 
   return <aside className="sample-card" aria-label="Interactive sample analysis">
     <button type="button" className="btn-primary upload-cta" disabled={loading} onClick={onSample}>
-      {loading ? "Loading sample…" : "Try sample data"} <ArrowUpRight size={16} aria-hidden="true" />
+      {loading ? <>Loading sample… <LoadingIcon /></> : <>Try sample data <ArrowUpRight size={16} aria-hidden="true" /></>}
     </button>
+    <span role="status" className="sr-only">{loading ? "Loading sample data…" : ""}</span>
     <header className="sample-card-top">
       <span className="sample-icon"><FileSpreadsheet size={20} aria-hidden="true" /></span>
       <div><p>Walmart.csv</p><span>3,203 rows · 12 columns</span></div>
@@ -62,7 +64,7 @@ export function UploadSection({ onDone }: { onDone: () => void }) {
   const { state, start, retry } = useAnalyst();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [previewStatus, setPreviewStatus] = useState("");
+  const [previewStatus, setPreviewStatus] = useState<"idle" | "reading" | "unavailable">("idle");
   const [error, setError] = useState("");
   const [sampleLoading, setSampleLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -70,6 +72,7 @@ export function UploadSection({ onDone }: { onDone: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const selectedHeading = useRef<HTMLHeadingElement>(null);
   const busy = state.phase === "uploading" || state.phase === "analyzing";
+  const preparing = state.phase === "uploading" && state.progress === 100;
   const canRetry = !!state.upload && !state.analysis && !file && !busy;
 
   async function choose(selected: File) {
@@ -81,15 +84,15 @@ export function UploadSection({ onDone }: { onDone: () => void }) {
     const id = ++selection.current;
     setFile(selected);
     setPreview(null);
-    setPreviewStatus("Reading original preview…");
+    setPreviewStatus("reading");
     try {
       const next = await readPreview(selected);
       if (selection.current === id) {
         setPreview(next);
-        setPreviewStatus("");
+        setPreviewStatus("idle");
       }
     } catch {
-      if (selection.current === id) setPreviewStatus("This file cannot be previewed. You can still upload it.");
+      if (selection.current === id) setPreviewStatus("unavailable");
     }
   }
 
@@ -111,6 +114,7 @@ export function UploadSection({ onDone }: { onDone: () => void }) {
 
   async function submit() {
     if (file) {
+      if (previewStatus === "reading") return;
       const id = selection.current;
       const selected = file;
       const selectedPreview = preview;
@@ -168,23 +172,23 @@ export function UploadSection({ onDone }: { onDone: () => void }) {
           <div className="selection">
             <FileSpreadsheet aria-hidden="true" />
             <div><h2 ref={selectedHeading} tabIndex={-1}>{file.name}</h2><p className="muted">{Math.ceil(file.size / 1024).toLocaleString()} KB</p></div>
-            <button className="btn-secondary" onClick={() => { selection.current++; setFile(null); setPreview(null); setPreviewStatus(""); }}>Remove</button>
+            <button className="btn-secondary" onClick={() => { selection.current++; setFile(null); setPreview(null); setPreviewStatus("idle"); }}>Remove</button>
           </div>
-          <button type="button" className="btn-primary upload-cta" disabled={previewStatus.startsWith("Reading")} onClick={submit}>
+          <button type="button" className="btn-primary upload-cta" disabled={previewStatus === "reading"} onClick={submit}>
             Analyze dataset <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>
-        {previewStatus && <p role="status" className="muted">{previewStatus}</p>}
+        {previewStatus === "reading" && <LoadingStatus label="Reading original preview…" />}
+        {previewStatus === "unavailable" && <p role="status" className="muted">This file cannot be previewed. You can still upload it.</p>}
         {preview && <PreviewTable key={selection.current} preview={preview} />}
       </div>}
-      {busy && <div className="upload-file-panel stack">
-        <p role="status" className="upload-progress-label"><ArrowDownToLine size={18} aria-hidden="true" />{state.phase === "uploading" ? "Uploading your CSV" : "Analyzing your dataset"} · {state.name}</p>
-        {state.phase === "uploading" && state.progress !== null
-          ? <progress aria-label="CSV upload progress" value={state.progress} max={100} />
-          : <progress aria-label={state.phase === "uploading" ? "Uploading" : "Analyzing"} />}
-      </div>}
+      {busy && <LoadingStatus
+        label={state.phase === "analyzing" ? "Analyzing your dataset…" : preparing ? "Preparing your dataset…" : "Uploading your CSV…"}
+        detail={state.name}
+        progress={state.phase === "uploading" && !preparing ? state.progress ?? undefined : undefined}
+      />}
       {(error || state.error) && <p role="alert" className="notice error">{error || state.error}</p>}
-      {sameFailedUpload && <button className="btn-primary self-start" onClick={submit}>Retry analysis</button>}
+      {sameFailedUpload && <button className="btn-primary self-start" disabled={state.chatBusy} onClick={submit}>Retry analysis</button>}
     </div>
   </div>;
 }

@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { downloadRows } from "../lib/download";
 import { displayNumber, fieldLabel, quantile } from "../lib/figures";
 import type { Figure as FigureModel } from "../lib/figures";
+import { LoadingStatus } from "./LoadingIndicator";
 
 const FigurePlot = lazy(() => import("./FigurePlot"));
 
@@ -85,7 +86,7 @@ export function Figure({ figure, lead = false, explore = false }: { figure: Figu
     </figcaption>
     {hasPlot && <div className="stack">
       <p className="axis-description">{figure.x} · {figure.y}</p>
-      <Suspense fallback={<div className="plot-placeholder" role="status">Loading chart…</div>}>
+      <Suspense fallback={<LoadingStatus className="plot-placeholder" label="Loading chart…" />}>
         <FigurePlot figure={figure} expanded={expanded} />
       </Suspense>
     </div>}

@@ -66,6 +66,6 @@ export async function fetchReport(session_id: string, signal: AbortSignal) {
   return (await api.get<{report: string}>("/report", { params: { session_id }, signal })).data;
 }
 
-export function getExportURL(session_id: string) {
-  return `${BASE_URL}/export?session_id=${encodeURIComponent(session_id)}`;
+export async function exportDataset(session_id: string, signal: AbortSignal) {
+  return (await api.get<Blob>("/export", { params: { session_id }, responseType: "blob", signal })).data;
 }

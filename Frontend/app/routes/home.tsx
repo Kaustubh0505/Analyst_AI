@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ChartNoAxesCombined, ChevronRight, Download, FileChartColumn, FileSpreadsheet, LayoutDashboard, MessageSquare, ShieldCheck, Upload } from "lucide-react";
+import { ChartNoAxesCombined, ChevronRight, FileChartColumn, FileSpreadsheet, LayoutDashboard, MessageSquare, ShieldCheck, Upload } from "lucide-react";
 import type { Route } from "./+types/home";
 import { UploadSection } from "../components/UploadSection";
 import { InsightsSection } from "../components/InsightsSection";
@@ -8,8 +8,9 @@ import { DataQuality } from "../components/DatasetDetails";
 import { ChartsSection } from "../components/ChartsSection";
 import { QuerySection } from "../components/QuerySection";
 import { ReportSection } from "../components/ReportSection";
+import { LoadingStatus } from "../components/LoadingIndicator";
+import { DownloadDatasetButton } from "../components/DownloadDatasetButton";
 import { useAnalyst } from "../context/AnalystContext";
-import { getExportURL } from "../lib/api";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "Analyst AI · Dataset workspace" },
@@ -77,7 +78,7 @@ export default function Home() {
       <div className="workspace-bar">
         <Link to={home} className="wordmark"><span className="brand-mark"><ChartNoAxesCombined size={20} aria-hidden="true" /></span>Analyst AI</Link>
         {session && <div className="breadcrumb"><span>Dataset workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>{sections[section].label}</strong></div>}
-        {exportReady && <a href={getExportURL(session)} download className="btn-secondary dataset-download"><Download size={16} aria-hidden="true" /> Download current CSV</a>}
+        {exportReady && <DownloadDatasetButton key={session} session={session} />}
       </div>
       {session && <div className="workspace-nav">
         <label className="mobile-nav field-label">Dataset section
@@ -88,7 +89,7 @@ export default function Home() {
       </div>}
     </header>
     <main id="main-content" tabIndex={-1} className="workspace-main">
-      {noSessionMessage && <p className="notice">{state.phase === "uploading" ? "Opening your new dataset…" : "Open a CSV to use this section."}</p>}
+      {noSessionMessage && state.phase !== "uploading" && <p className="notice">Open a CSV to use this section.</p>}
       <div hidden={section !== "upload" && state.phase !== "uploading"}>
         <UploadSection onDone={() => { if (locationRef.current === locationKey) setParams({ section: "overview" }, { replace: !session }); }} />
       </div>
@@ -106,6 +107,7 @@ export default function Home() {
             <div><dt>Columns</dt><dd>{dimensions.cols.toLocaleString()}</dd></div>
           </dl>}
         </header>
+        {state.phase === "analyzing" && <LoadingStatus className="workspace-loading" label="Analyzing your dataset…" detail="Cleaning the data and preparing results." />}
         {state.changed && <p className="notice working-copy-note">The working copy has been edited. Charts and report describe the analyzed upload. Download the current CSV and open it as a new dataset to analyze the edits.</p>}
         {section === "overview" && <InsightsSection />}
         {section === "charts" && <ChartsSection view="charts" />}
