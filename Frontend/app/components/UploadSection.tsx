@@ -32,6 +32,9 @@ function SampleChart({ onSample, loading }: { onSample: () => void; loading: boo
   const { title, rows } = sampleViews[metric];
 
   return <aside className="sample-card" aria-label="Interactive sample analysis">
+    <button type="button" className="btn-primary upload-cta" disabled={loading} onClick={onSample}>
+      {loading ? "Loading sample…" : "Try sample data"} <ArrowUpRight size={16} aria-hidden="true" />
+    </button>
     <header className="sample-card-top">
       <span className="sample-icon"><FileSpreadsheet size={20} aria-hidden="true" /></span>
       <div><p>Walmart.csv</p><span>3,203 rows · 12 columns</span></div>
@@ -51,9 +54,6 @@ function SampleChart({ onSample, loading }: { onSample: () => void; loading: boo
     </div>
     <footer className="sample-card-footer">
       <p>Top four categories</p>
-      <button type="button" className="sample-action" disabled={loading} onClick={onSample}>
-        {loading ? "Loading sample…" : "Try sample data"}<ArrowUpRight size={16} aria-hidden="true" />
-      </button>
     </footer>
   </aside>;
 }
@@ -164,14 +164,18 @@ export function UploadSection({ onDone }: { onDone: () => void }) {
     </section>}
     <div className="upload-details stack">
       {file && <div className="stack upload-file-panel">
-        <div className="selection">
-          <FileSpreadsheet aria-hidden="true" />
-          <div><h2 ref={selectedHeading} tabIndex={-1}>{file.name}</h2><p className="muted">{Math.ceil(file.size / 1024).toLocaleString()} KB</p></div>
-          <button className="btn-secondary" onClick={() => { selection.current++; setFile(null); setPreview(null); setPreviewStatus(""); }}>Remove</button>
+        <div className="upload-file-header">
+          <div className="selection">
+            <FileSpreadsheet aria-hidden="true" />
+            <div><h2 ref={selectedHeading} tabIndex={-1}>{file.name}</h2><p className="muted">{Math.ceil(file.size / 1024).toLocaleString()} KB</p></div>
+            <button className="btn-secondary" onClick={() => { selection.current++; setFile(null); setPreview(null); setPreviewStatus(""); }}>Remove</button>
+          </div>
+          <button type="button" className="btn-primary upload-cta" disabled={previewStatus.startsWith("Reading")} onClick={submit}>
+            Analyze dataset <ArrowRight size={16} aria-hidden="true" />
+          </button>
         </div>
         {previewStatus && <p role="status" className="muted">{previewStatus}</p>}
         {preview && <PreviewTable key={selection.current} preview={preview} />}
-        <button className="btn-primary self-start" disabled={previewStatus.startsWith("Reading")} onClick={submit}>Analyze dataset <ArrowRight size={16} aria-hidden="true" /></button>
       </div>}
       {busy && <div className="upload-file-panel stack">
         <p role="status" className="upload-progress-label"><ArrowDownToLine size={18} aria-hidden="true" />{state.phase === "uploading" ? "Uploading your CSV" : "Analyzing your dataset"} · {state.name}</p>
