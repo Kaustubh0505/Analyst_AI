@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from routers.upload import router as upload_router
 from routers.analyze import router as analyze_router
@@ -21,6 +21,13 @@ app.include_router(analyze_router)
 app.include_router(query_router)
 app.include_router(report_router)
 app.include_router(export_router)
+
+
+@app.get("/health", tags=["health"])
+async def health(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return {"status": "ok"}
+
 
 @app.get("/")
 def home():

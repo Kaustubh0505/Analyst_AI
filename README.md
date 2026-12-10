@@ -193,6 +193,7 @@ The app will be available at `http://localhost:5173`.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| `GET` | `/health` | Check that the backend is responding |
 | `POST` | `/upload` | Upload a CSV file |
 | `POST` | `/analyze` | Trigger the full analysis pipeline |
 | `POST` | `/query` | Ask a natural language question |
